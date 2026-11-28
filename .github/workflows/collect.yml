@@ -29,14 +29,12 @@ jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      INVOKEDB_API_KEY: ${{ secrets.INVOKEDB_API_KEY }}
-      INVOKEDB_BASE: ${{ secrets.INVOKEDB_BASE }}
-      GITHUB_TOKEN: ${{ secrets.COLLECT_GITHUB_TOKEN || github.token }}
-      PROJECT: ${{ inputs.project }}
     steps:
+      # The key is only in the steps that need it, never while `npm ci` runs install scripts
       - name: Check the secrets
         id: secrets
+        env:
+          INVOKEDB_API_KEY: ${{ secrets.INVOKEDB_API_KEY }}
         run: |
           if [ -z "$INVOKEDB_API_KEY" ]; then
             echo "::notice::INVOKEDB_API_KEY isn't set, so there's nothing to collect into. Add it (and INVOKEDB_BASE) as repo secrets."
@@ -55,6 +53,11 @@ jobs:
         run: npm ci --no-audit --no-fund
       - if: steps.secrets.outputs.ok == 'true'
         name: Collect
+        env:
+          INVOKEDB_API_KEY: ${{ secrets.INVOKEDB_API_KEY }}
+          INVOKEDB_BASE: ${{ secrets.INVOKEDB_BASE }}
+          GITHUB_TOKEN: ${{ secrets.COLLECT_GITHUB_TOKEN || github.token }}
+          PROJECT: ${{ inputs.project }}
         run: |
           set -euo pipefail
           if [ -n "$PROJECT" ]; then
