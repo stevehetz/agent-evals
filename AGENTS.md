@@ -116,7 +116,7 @@ The workflows in `.github/workflows/` other than `ci.yml` are thin callers of
   for the agents (check commands, the review's focus) are the callers' `with:` inputs.
 - Secrets: `CLAUDE_CODE_OAUTH_TOKEN` (set), `PROJECTS_TOKEN` (optional, for board order; without
   it the queue takes issues by number and follow-ups aren't added to the board).
-- The callers use `@main` until agent-pipeline tags `v1`; then they move to `@v1`.
+- The callers pin `@v1`; a fix in agent-pipeline reaches this repo when the tag moves.
 
 ## InvokeDB access
 

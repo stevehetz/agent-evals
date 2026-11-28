@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   fix:
-    uses: stevehetzl/agent-pipeline/.github/workflows/security-fix.yml@main
+    uses: stevehetzl/agent-pipeline/.github/workflows/security-fix.yml@v1
     with:
       node_version: '22'
       checks: >-

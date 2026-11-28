@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   queue:
-    uses: stevehetzl/agent-pipeline/.github/workflows/agent-queue.yml@main
+    uses: stevehetzl/agent-pipeline/.github/workflows/agent-queue.yml@v1
     with:
       project_number: 2
     secrets:

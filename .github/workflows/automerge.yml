@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   automerge:
-    uses: stevehetzl/agent-pipeline/.github/workflows/automerge.yml@main
+    uses: stevehetzl/agent-pipeline/.github/workflows/automerge.yml@v1
     with:
       branch: ${{ inputs.branch }}
       held_paths: |
