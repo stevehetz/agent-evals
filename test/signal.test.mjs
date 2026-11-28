@@ -81,7 +81,11 @@ test('build_work_item: every time-to-signal timestamp', () => {
         cost_usd: 1.75,
         lines_changed: 52
     });
-    assert.equal(is_final(item), true);
+    // Final once its escape (lib/escapes.mjs) is decided too
+    assert.equal(is_final(item), false);
+    assert.equal(is_final({ ...item, escaped: null }), false);
+    assert.equal(is_final({ ...item, escaped: 0 }), true);
+    assert.equal(is_final({ ...item, escaped: 1 }), true);
 });
 
 test('an open PR has no merge, deploy or E2E, and is not final', () => {

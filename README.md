@@ -16,6 +16,9 @@ with an LLM judge and shows how they're doing over time.
   (`eval_results`) scored by code checks and an **LLM as a judge** (rubrics in `judges`).
 - **Time to signal:** how long from a change until something says whether it worked (issue
   labelled → PR opened → CI → review verdict → merge → deploy → E2E).
+- **Escaped defects:** how many merged agent PRs needed fixing afterwards, worked out from what
+  happened in the 7 days after the merge (a bug fix, repair or security PR touching the same
+  files, a revert, the issue reopened).
 - **Observability dashboard:** a Next.js app with pass rates, cost, latency and time to signal
   over time, and failures grouped by step.
 - **Ask about it:** the tables live in InvokeDB, so Claude Code can query them through
@@ -44,7 +47,9 @@ npm run dev        # http://localhost:3000
 - **Time to signal:** each agent PR from its issue's `agent` label to E2E passing after its
   deploy, in gaps (agent builds, CI, review, to merge, deploy, E2E): the median and p90 of each
   per day (per week past four weeks), which gap grew since the day or week before, and the
-  slowest items.
+  slowest items. Below them, **escaped defects**: the escape rate (escaped / decided merged
+  items) per day or week of the merge, and each escape with what fixed it (linked), its kind
+  and the files they share.
 
 It reads InvokeDB on the server only (the key is never sent to the browser).
 
@@ -73,9 +78,29 @@ npm test                                  # unit tests (node:test, no dependenci
 For each active project, the collector reads its repo with `GITHUB_TOKEN` or your `gh` login:
 every job of its agent workflows whose `claude-code-action` step ran becomes a `runs` row with
 its `spans` (the job, its steps, the Claude step as `llm`), and, when the project has an agent
-PR label, every PR with that label a `work_items` row with its time-to-signal timestamps.
+PR label, every PR with that label a `work_items` row with its time-to-signal timestamps and,
+7 days after its merge, whether it escaped.
 
 **Every hour**, `.github/workflows/collect.yml` runs the same collector in GitHub Actions (also
 by hand: Actions → Collect → Run workflow, optionally for one project). It needs the repo
 secrets `INVOKEDB_API_KEY` (read-write, all tables) and `INVOKEDB_BASE`; without them it
 notes that and stops.
+
+### Escaped defects: the rules and their limits
+
+A merged agent PR **escaped** if, within 7 days of its merge (rules in `lib/escapes.mjs`):
+
+- a follow-up PR merged that changes at least one of the same files (lockfiles, `docs/` and
+  `*.md` don't count) and closes an issue labelled `bug` (`fix`), is a repair PR (a
+  `claude/fix-*` branch, or a PR a `repair` agent run opened; a repair of a PR's own CI
+  before its merge doesn't count: `repair`), or is a
+  `security/codeql-*` PR (`security`);
+- a PR titled `Revert "…"` naming it merged (`revert`);
+- its issue was reopened (`reopened`).
+
+Dependabot and `deps/*` PRs never count, and neither do follow-ups to a PR that changed only
+docs. `escaped` stays empty until the 7 days have passed, then it's 1 (with the earliest
+escape's PR, kind and shared files) or 0, and doesn't change. Limits: the file overlap is a
+heuristic (an unrelated bug in a busy file counts; a fix made in another file doesn't), and the
+rules only see what the repo records: a defect nobody labelled `bug`, reverted or reopened an
+issue for is missed. The page shows the evidence so a person can judge each escape.

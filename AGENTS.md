@@ -14,7 +14,7 @@ dashboard. The data lives in **InvokeDB** (https://invokedb.com, the owner's own
 the CI/deploy/E2E workflows for time to signal). The first is `invokedb`, InvokeDB's own agent
 pipeline. Every row of `runs`, `work_items`, `eval_cases` and `eval_results` carries its
 `project`; spans join through `run_id`. Status: tables (#1), collector (#2), app (#3),
-projects (#11) and time to signal (#4) are built.
+projects (#11), time to signal (#4) and escaped defects (#15) are built.
 
 - **Add a project:** `node scripts/projects.mjs add <slug> --repo owner/name --workflows a,b`
   (plus `--agent-pr-label`, `--ci`, `--deploy`, `--e2e` if the repo has them), then
@@ -22,15 +22,27 @@ projects (#11) and time to signal (#4) are built.
 - Without `agent_pr_label`, a project has runs but no work items. The work-item rules
   (`lib/signal.mjs`: the `agent` label on the issue, `review-ok`/`review-changes`) are InvokeDB's
   conventions; another repo's may need options there.
+- **Escaped defects** (#15, `lib/escapes.mjs`, the one place for the rules): a merged agent PR
+  escaped if, within 7 days of its merge, a follow-up PR merged that shares a file with it
+  (lockfiles, `docs/` and `*.md` don't count) and closes a `bug` issue (`fix`), is a repair PR
+  (`claude/fix-*`, or a PR a `repair` run opened, i.e. the run started before it; a repair of
+  a PR's own CI before its merge doesn't count: `repair`) or a `security/codeql-*` PR
+  (`security`); or a `Revert "…"` PR naming it merged (`revert`); or its issue was reopened
+  (`reopened`). Dependabot and `deps/*` PRs never count, nor follow-ups to a PR that changed
+  only uncounted files. `work_items.escaped` is null until the 7 days have passed, then 1 (with
+  `escaped_by`, `escape_kind`, `escape_files`, the earliest escape) or 0, and never changes.
+  Limits: the file overlap is a heuristic (an unrelated bug in a busy file counts, a fix in
+  another file doesn't), and it only sees what the repo records (labels, branch names, titles).
 
 ## Code
 
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
-  `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `projects.mjs` and
-  `durations.mjs` are pure (a
+  `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
+  and `durations.mjs` are pure (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
   trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
-  and the slowest items; a `projects` row → checked settings; milliseconds → '1 h 5 min' or
+  and the slowest items; a merged PR and what followed it → its escape, and work items → the
+  escape rate; a `projects` row → checked settings; milliseconds → '1 h 5 min' or
   '1.5h', re-exported by `format.ts`) and have unit tests in
   `test/` (`npm test`, `node:test`); new pure logic gets tests too. `github.mjs` and
   `invokedb.mjs` are thin clients, `collect.mjs` the orchestration.
@@ -43,7 +55,8 @@ projects (#11) and time to signal (#4) are built.
   it. Client components (`'use client'`) get plain data only (no functions as props).
 - Routes: `/` lists the projects; `/p/<project>` (overview), `/p/<project>/runs`,
   `/p/<project>/runs/<run_id>`, `/p/<project>/signal` (time to signal; CI and the review run
-  side by side from the PR's opening, so both are timed from it and the merge from the later). Every read in `lib/data.ts` filters on the project, and a run
+  side by side from the PR's opening, so both are timed from it and the merge from the later;
+  below it the escape rate per day or week of the merge, and the escapes with their evidence). Every read in `lib/data.ts` filters on the project, and a run
   of another project reads as not found. `next.config.ts` redirects the pre-#11 `/runs` URLs to
   InvokeDB's.
 - Look: colours are tokens in `app/globals.css` (light, and dark from the device or
@@ -71,8 +84,10 @@ projects (#11) and time to signal (#4) are built.
 - The collector loops over the active projects and is idempotent per project: a workflow run
   already in that project's `runs` is skipped (after its backfill it only lists runs from 2
   days before its newest one), spans are written before their run, and a work item (keyed by
-  project and PR) is only updated when a field changed; merged-and-E2E'd or closed ones aren't
-  looked at again. `scripts/migrations/` holds one-off data changes (the 2026-11-28 one put the
+  project and PR) is only updated when a field changed; closed ones, and merged ones with E2E
+  whose escape is decided, aren't looked at again. A merged PR's changed files (and those of
+  its candidate fixes) are read only once its 7 days have passed and while its `escaped` is
+  still null; rows from before #15 have none, so the next collect backfills them. `scripts/migrations/` holds one-off data changes (the 2026-11-28 one put the
   pre-#11 rows under `invokedb`).
 - The agent runs: one per job whose `claude-code-action` step ran. A job's log names its PR,
   issue or branch in `PR:`/`ISSUE:`/`BRANCH:` env lines; the rest comes from the PRs' links.
