@@ -74,3 +74,8 @@ For each active project, the collector reads its repo with `GITHUB_TOKEN` or you
 every job of its agent workflows whose `claude-code-action` step ran becomes a `runs` row with
 its `spans` (the job, its steps, the Claude step as `llm`), and, when the project has an agent
 PR label, every PR with that label a `work_items` row with its time-to-signal timestamps.
+
+**Every hour**, `.github/workflows/collect.yml` runs the same collector in GitHub Actions (also
+by hand: Actions → Collect → Run workflow, optionally for one project). It needs the repo
+secrets `INVOKEDB_API_KEY` (read-write, all tables) and `INVOKEDB_BASE`; without them it
+notes that and stops.
