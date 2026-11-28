@@ -41,6 +41,10 @@ npm run dev        # http://localhost:3000
 - **Runs:** every agent job of the project, newest first, filtered by agent, outcome or PR.
 - **A run:** its cost, turns, model and links, and its trace: the job's steps as a waterfall,
   with Claude's step marked.
+- **Time to signal:** each agent PR from its issue's `agent` label to E2E passing after its
+  deploy, in gaps (agent builds, CI, review, to merge, deploy, E2E): the median and p90 of each
+  per day (per week past four weeks), which gap grew since the day or week before, and the
+  slowest items.
 
 It reads InvokeDB on the server only (the key is never sent to the browser).
 

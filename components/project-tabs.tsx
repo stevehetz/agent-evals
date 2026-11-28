@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-/** A project's Overview and Runs tabs, the current one marked (a run's page counts as Runs). */
+/** A project's tabs, the current one marked (a run's page counts as Runs). */
 export function ProjectTabs({ base }: { base: string }) {
     const path = usePathname();
     const tabs = [
         { href: base, label: 'Overview', on: path === base },
-        { href: `${base}/runs`, label: 'Runs', on: path.startsWith(`${base}/runs`) }
+        { href: `${base}/runs`, label: 'Runs', on: path.startsWith(`${base}/runs`) },
+        { href: `${base}/signal`, label: 'Time to signal', on: path === `${base}/signal` }
     ];
     return (
         <nav className="tabs" aria-label="Project">

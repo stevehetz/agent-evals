@@ -571,3 +571,77 @@ details.data-table {
 h1.page-title {
     font-size: 18px;
 }
+
+/* Time to signal (#4) */
+.badge.merged::before {
+    background: var(--good);
+}
+.badge.held::before {
+    background: var(--warning);
+}
+.badge.stuck::before {
+    background: var(--critical);
+}
+.tile-note {
+    color: var(--ink-2);
+    font-size: 12px;
+    margin-top: 2px;
+}
+.card-note {
+    color: var(--ink-2);
+    font-size: 13px;
+    margin: -6px 0 10px;
+}
+.muted {
+    color: var(--ink-2);
+}
+td.strong {
+    font-weight: 600;
+}
+tr.total-row td {
+    font-weight: 600;
+}
+.flag {
+    margin-left: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 1px 8px;
+}
+.multiples {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 20px 24px;
+}
+@media (max-width: 400px) {
+    .multiples {
+        grid-template-columns: 1fr;
+    }
+}
+.multiple h3 {
+    font-size: 14px;
+    margin: 0;
+}
+.multiple .chart {
+    margin-top: 6px;
+}
+.chart .series-line {
+    fill: none;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+.chart .series-dot {
+    stroke: var(--surface);
+    stroke-width: 2;
+}
+.chart .crosshair {
+    stroke: var(--axis);
+    stroke-width: 1;
+}
+.chart .hit-col {
+    fill: transparent;
+    outline: none;
+}

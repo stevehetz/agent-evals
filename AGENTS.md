@@ -13,8 +13,8 @@ dashboard. The data lives in **InvokeDB** (https://invokedb.com, the owner's own
 (a row of the `projects` table: slug, repo, which workflows are agents, the agent PR label, and
 the CI/deploy/E2E workflows for time to signal). The first is `invokedb`, InvokeDB's own agent
 pipeline. Every row of `runs`, `work_items`, `eval_cases` and `eval_results` carries its
-`project`; spans join through `run_id`. Status: tables (#1), collector (#2), app (#3) and
-projects (#11) are built.
+`project`; spans join through `run_id`. Status: tables (#1), collector (#2), app (#3),
+projects (#11) and time to signal (#4) are built.
 
 - **Add a project:** `node scripts/projects.mjs add <slug> --repo owner/name --workflows a,b`
   (plus `--agent-pr-label`, `--ci`, `--deploy`, `--e2e` if the repo has them), then
@@ -26,9 +26,10 @@ projects (#11) are built.
 ## Code
 
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
-  `parse.mjs`, `signal.mjs`, `stats.mjs` and `projects.mjs` are pure (a job and its log →
-  `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a trace's waterfall; a
-  `projects` row → checked settings) and have unit tests in
+  `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs` and `projects.mjs` are pure (a
+  job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
+  trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
+  and the slowest items; a `projects` row → checked settings) and have unit tests in
   `test/` (`npm test`, `node:test`); new pure logic gets tests too. `github.mjs` and
   `invokedb.mjs` are thin clients, `collect.mjs` the orchestration.
 - **The app** is Next.js 16 (App Router, TypeScript) with **Cache Components** on: read
@@ -39,7 +40,8 @@ projects (#11) are built.
   `server-only`: the key must never reach the browser, and nothing named `NEXT_PUBLIC_*` holds
   it. Client components (`'use client'`) get plain data only (no functions as props).
 - Routes: `/` lists the projects; `/p/<project>` (overview), `/p/<project>/runs`,
-  `/p/<project>/runs/<run_id>`. Every read in `lib/data.ts` filters on the project, and a run
+  `/p/<project>/runs/<run_id>`, `/p/<project>/signal` (time to signal; CI and the review run
+  side by side from the PR's opening, so both are timed from it and the merge from the later). Every read in `lib/data.ts` filters on the project, and a run
   of another project reads as not found. `next.config.ts` redirects the pre-#11 `/runs` URLs to
   InvokeDB's.
 - Look: colours are tokens in `app/globals.css` (light, and dark from the device or
