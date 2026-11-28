@@ -19,7 +19,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
                             agent-evals
                         </Link>
                         <Nav />
-                        <a className="source" href="https://github.com/stevehetz/agent-evals">
+                        <a className="source" href="https://github.com/stevehetzl/agent-evals">
                             Source
                         </a>
                     </div>

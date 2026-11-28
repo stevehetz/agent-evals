@@ -7,7 +7,7 @@ design (data sources, tables, judges, app pages). Keep both current.
 
 agent-evals: agent evaluation, tracing, LLM-as-a-judge, time to signal and an observability
 dashboard. The data lives in **InvokeDB** (https://invokedb.com, the owner's own product, repo
-`stevehetz/invokedb`, checked out at `~/dev/invokedb`) in the owner's personal account.
+`stevehetzl/invokedb`, checked out at `~/dev/invokedb`) in the owner's personal account.
 
 **Projects** (#11): each project is a GitHub repo whose agents are Claude Code in GitHub Actions
 (a row of the `projects` table: slug, repo, which workflows are agents, the agent PR label, and
@@ -60,7 +60,7 @@ projects (#11) are built.
   `INVOKEDB_BASE`. Nothing in the repo configures Vercel; a new env var is added in the
   project's settings, then redeployed.
 - **Dates read back from InvokeDB** are ISO 8601 UTC with milliseconds since
-  stevehetz/invokedb#365 (2026-11-28). Before that they were `YYYY-MM-DD hh:mm:SS A`, UTC, to
+  stevehetzl/invokedb#365 (2026-11-28). Before that they were `YYYY-MM-DD hh:mm:SS A`, UTC, to
   the minute; `parse_db_date` (`lib/dates.mjs`) reads both, so keep using it, and
   `changed_fields` still compares work-item dates to the minute (harmless). Durations are
   their own `duration_ms` columns.
@@ -84,12 +84,12 @@ update, since the admin area refuses an admin's own account).
 ## How work is tracked
 
 - Issues in this repo, in priority order on the project board **agent-evals**
-  (https://github.com/users/stevehetz/projects/2). "What's next" is the top `Todo` item. The
+  (https://github.com/users/stevehetzl/projects/2). "What's next" is the top `Todo` item. The
   board adds new open issues by itself (filter `is:issue is:open`).
 - Every change has an issue; branch `<issue>-<slug>`, open a PR with `Closes #N`. Merge only when
   the owner says so. Commit or push only when asked or when working an issue.
 - **No `Co-Authored-By` or other Claude attribution** in commits or PRs.
-- Gaps found in InvokeDB (missing API or MCP features) become issues in `stevehetz/invokedb`,
+- Gaps found in InvokeDB (missing API or MCP features) become issues in `stevehetzl/invokedb`,
   not workarounds here when they're small to fix there.
 
 ## InvokeDB access

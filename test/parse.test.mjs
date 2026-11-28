@@ -45,7 +45,7 @@ const JOB = {
     conclusion: 'success',
     started_at: '2026-11-28T12:01:29Z',
     completed_at: '2026-11-28T12:06:14Z',
-    html_url: 'https://github.com/stevehetz/invokedb/actions/runs/1/job/140971661919',
+    html_url: 'https://github.com/stevehetzl/invokedb/actions/runs/1/job/140971661919',
     steps: [
         {
             number: 1,

@@ -10,7 +10,7 @@ import {
 test('the InvokeDB project row is valid and keeps the old settings', () => {
     const p = project_settings(INVOKEDB_PROJECT);
     assert.equal(p.project, 'invokedb');
-    assert.equal(p.repo, 'stevehetz/invokedb');
+    assert.equal(p.repo, 'stevehetzl/invokedb');
     assert.deepEqual(p.agent_workflows, [
         'implement',
         'revise',
