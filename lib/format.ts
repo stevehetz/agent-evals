@@ -48,6 +48,19 @@ export function duration(ms: number | null | undefined): string {
     return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
+/** A short duration for axes and tight cells: '45s', '12m', '1.5h', '2d'. */
+export function short_duration(ms: number | null | undefined): string {
+    if (ms === null || ms === undefined || !Number.isFinite(ms)) return '–';
+    const s = ms / 1000;
+    if (s < 60) return `${Math.round(s)}s`;
+    const m = s / 60;
+    if (m < 60) return `${Math.round(m)}m`;
+    const h = m / 60;
+    if (h < 24) return `${h < 10 ? Math.round(h * 10) / 10 : Math.round(h)}h`;
+    const d = h / 24;
+    return `${d < 10 ? Math.round(d * 10) / 10 : Math.round(d)}d`;
+}
+
 const DATE_TIME = new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',

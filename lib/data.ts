@@ -88,6 +88,34 @@ export async function all_runs(project: string): Promise<Run[]> {
     return (await db().query_all(TABLE.runs, { filters: [in_project(project)] })) as Run[];
 }
 
+export interface WorkItem {
+    _id: string;
+    issue: number | null;
+    pr: number;
+    labelled_at: string | null;
+    pr_opened_at: string | null;
+    first_ci_at: string | null;
+    first_verdict_at: string | null;
+    merged_at: string | null;
+    deployed_at: string | null;
+    e2e_at: string | null;
+    review_rounds: number | null;
+    repairs: number | null;
+    outcome: string;
+    cost_usd: number | null;
+    lines_changed: number | null;
+    project: string;
+}
+
+/** Every work item of a project, for time to signal (one per agent PR; cached a few minutes). */
+export async function work_items(project: string): Promise<WorkItem[]> {
+    'use cache';
+    cacheLife('minutes');
+    return (await db().query_all(TABLE.work_items, {
+        filters: [in_project(project)]
+    })) as WorkItem[];
+}
+
 /** One page of a project's runs, newest first. */
 export async function runs_page(
     project: string,

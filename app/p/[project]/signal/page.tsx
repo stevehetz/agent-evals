@@ -1,0 +1,274 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { connection } from 'next/server';
+import { Suspense } from 'react';
+import { GapChart, MEDIAN_COLOR, P90_COLOR, type GapPoint } from '@/components/gap-chart';
+import { Outcome } from '@/components/outcome';
+import { project as get_project, work_items } from '@/lib/data';
+import { day_label, project_path, repo_url, short_duration, when } from '@/lib/format';
+import { GAPS, time_to_signal } from '@/lib/time-to-signal.mjs';
+
+const RANGES = [
+    { days: 7, label: '7 days' },
+    { days: 30, label: '30 days' },
+    { days: 90, label: '90 days' },
+    { days: 0, label: 'All' }
+];
+
+type Props = PageProps<'/p/[project]/signal'>;
+
+export default function SignalPage({ params, searchParams }: Props) {
+    return (
+        <Suspense fallback={<p className="empty">Loading work items…</p>}>
+            <Signal params={params} searchParams={searchParams} />
+        </Suspense>
+    );
+}
+
+function change_text(ms: number | null | undefined): string {
+    if (ms === null || ms === undefined) return '–';
+    if (Math.abs(ms) < 1000) return 'same';
+    return `${ms > 0 ? '+' : '−'}${short_duration(Math.abs(ms))}`;
+}
+
+async function Signal({ params, searchParams }: Props) {
+    await connection();
+    const { project: slug } = await params;
+    const p = await get_project(slug);
+    if (!p) notFound();
+    const query = await searchParams;
+    const days = RANGES.some(r => String(r.days) === query.days) ? Number(query.days) : 30;
+    const base = project_path(p.project, '/signal');
+    const repo = repo_url(p.repo);
+
+    if (!p.agent_pr_label) {
+        return (
+            <div className="card empty">
+                This project has no agent PR label, so it has no work items to time.
+            </div>
+        );
+    }
+
+    const items = await work_items(p.project);
+    const t = time_to_signal(items, { days });
+    const per = t.size === 'week' ? 'week' : 'day';
+    const bucket_label = (start: string) =>
+        t.size === 'week' ? `Week of ${day_label(start)}` : day_label(start);
+    const grew = GAPS.find(g => g.key === t.growth.grew);
+
+    return (
+        <>
+            <div className="controls" aria-label="Time range">
+                <div className="seg">
+                    {RANGES.map(r => (
+                        <Link
+                            key={r.days}
+                            href={r.days === 30 ? base : `${base}?days=${r.days}`}
+                            aria-current={r.days === days ? 'true' : undefined}
+                        >
+                            {r.label}
+                        </Link>
+                    ))}
+                </div>
+                <span className="sub-inline">
+                    Each agent PR from the issue&apos;s <code>agent</code> label to E2E passing
+                    after its deploy. Grouped by the {per} it was labelled, UTC.
+                </span>
+            </div>
+
+            <div className="tiles">
+                <Tile label="Work items" value={`${t.finished} / ${t.items}`} note="reached E2E" />
+                <Tile
+                    label="Median, labelled → E2E"
+                    value={short_duration(t.overall.total.median)}
+                />
+                <Tile label="p90, labelled → E2E" value={short_duration(t.overall.total.p90)} />
+                <Tile
+                    label="Grew most"
+                    value={grew ? grew.label : '–'}
+                    note={
+                        grew
+                            ? `${change_text(t.growth.changes[grew.key])} median vs ${bucket_label(t.growth.previous as string)}`
+                            : t.growth.latest
+                              ? 'no step grew'
+                              : `needs two ${per}s with items`
+                    }
+                />
+            </div>
+
+            {t.items === 0 ? (
+                <div className="card empty">
+                    No work items in this range
+                    {items.length === 0 ? ' yet: run the collector' : ''}.
+                </div>
+            ) : (
+                <>
+                    <section className="card">
+                        <h2>The gaps</h2>
+                        <p className="card-note">
+                            CI and the review both start when the PR opens and run side by side, so
+                            the merge is timed from whichever of the two answered last.
+                        </p>
+                        <div className="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Gap</th>
+                                        <th>From → to</th>
+                                        <th className="r">Items</th>
+                                        <th className="r">Median</th>
+                                        <th className="r">p90</th>
+                                        <th className="r">
+                                            {t.growth.latest
+                                                ? `${bucket_label(t.growth.latest)} vs ${bucket_label(t.growth.previous as string)}`
+                                                : `Latest ${per} vs the one before`}
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {GAPS.map(g => (
+                                        <tr
+                                            key={g.key}
+                                            className={g.key === 'total' ? 'total-row' : undefined}
+                                        >
+                                            <td>{g.label}</td>
+                                            <td className="muted">
+                                                {g.from} → {g.to}
+                                            </td>
+                                            <td className="r num">{t.overall[g.key].n}</td>
+                                            <td className="r num">
+                                                {short_duration(t.overall[g.key].median)}
+                                            </td>
+                                            <td className="r num">
+                                                {short_duration(t.overall[g.key].p90)}
+                                            </td>
+                                            <td className="r num">
+                                                {change_text(t.growth.changes[g.key])}
+                                                {g.key === t.growth.grew && (
+                                                    <span className="flag">grew most</span>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section className="card">
+                        <h2>Over time, per {per}</h2>
+                        <div className="legend">
+                            <span>
+                                <span className="swatch" style={{ background: MEDIAN_COLOR }} />
+                                Median
+                            </span>
+                            <span>
+                                <span className="swatch" style={{ background: P90_COLOR }} />
+                                p90
+                            </span>
+                            <span>Each chart has its own scale.</span>
+                        </div>
+                        <div className="multiples">
+                            {GAPS.map(g => {
+                                const points: GapPoint[] = t.buckets.map(b => ({
+                                    start: b.start,
+                                    label: day_label(b.start),
+                                    items: b.gaps[g.key].n,
+                                    median: b.gaps[g.key].median,
+                                    p90: b.gaps[g.key].p90
+                                }));
+                                return (
+                                    <div key={g.key} className="multiple">
+                                        <h3>{g.label}</h3>
+                                        <div className="sub-inline">
+                                            {g.from} → {g.to}
+                                        </div>
+                                        <GapChart
+                                            title={`${g.label}: median and p90 per ${per}`}
+                                            points={points}
+                                        />
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
+
+                    <section className="card">
+                        <h2>Slowest items</h2>
+                        {t.slowest.length === 0 ? (
+                            <p className="empty">No item in this range has reached E2E yet.</p>
+                        ) : (
+                            <div className="table-wrap">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>PR</th>
+                                            <th>Issue</th>
+                                            <th>Labelled</th>
+                                            {GAPS.map(g => (
+                                                <th key={g.key} className="r">
+                                                    {g.label}
+                                                </th>
+                                            ))}
+                                            <th className="r">Review rounds</th>
+                                            <th className="r">Repairs</th>
+                                            <th>Outcome</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {t.slowest.map(s => (
+                                            <tr key={s.pr}>
+                                                <td>
+                                                    <a href={`${repo}/pull/${s.pr}`}>#{s.pr}</a>{' '}
+                                                    <Link
+                                                        className="muted"
+                                                        href={`${project_path(p.project, '/runs')}?pr=${s.pr}`}
+                                                    >
+                                                        runs
+                                                    </Link>
+                                                </td>
+                                                <td>
+                                                    {s.issue ? (
+                                                        <a href={`${repo}/issues/${s.issue}`}>
+                                                            #{s.issue}
+                                                        </a>
+                                                    ) : (
+                                                        '–'
+                                                    )}
+                                                </td>
+                                                <td>{when(s.labelled_at)}</td>
+                                                {GAPS.map(g => (
+                                                    <td
+                                                        key={g.key}
+                                                        className={`r num${g.key === 'total' ? ' strong' : ''}`}
+                                                    >
+                                                        {short_duration(s.gaps[g.key])}
+                                                    </td>
+                                                ))}
+                                                <td className="r num">{s.review_rounds ?? '–'}</td>
+                                                <td className="r num">{s.repairs ?? '–'}</td>
+                                                <td>
+                                                    <Outcome value={s.outcome} />
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </section>
+                </>
+            )}
+        </>
+    );
+}
+
+function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
+    return (
+        <div className="tile">
+            <div className="tile-label">{label}</div>
+            <div className="tile-value num">{value}</div>
+            {note && <div className="tile-note">{note}</div>}
+        </div>
+    );
+}
