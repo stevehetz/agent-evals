@@ -23,4 +23,15 @@ with an LLM judge and shows how they're doing over time.
 
 ## Status
 
-Planning. See [`docs/PLAN.md`](docs/PLAN.md) and the issues.
+Early. See [`docs/PLAN.md`](docs/PLAN.md) and the issues.
+
+## Setup
+
+Put `INVOKEDB_API_KEY` (a read-write key for all tables) in `.env.local`, then make the tables:
+
+```sh
+node scripts/setup-tables.mjs --dry-run   # what it would make
+node scripts/setup-tables.mjs             # make missing tables and columns (never drops)
+```
+
+The schema is `lib/schema.mjs`; the app imports it too.
