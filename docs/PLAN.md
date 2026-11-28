@@ -1,0 +1,75 @@
+# Plan
+
+_Started 2026-11-28._
+
+## Goal
+
+A public portfolio piece: agent evaluation, tracing and observability, with InvokeDB as the
+store and a Next.js app on top. It starts by measuring the agent pipeline of
+[stevehetz/invokedb](https://github.com/stevehetz/invokedb) and can take other agents later
+(through a small tracing SDK).
+
+## Where the data comes from (first source: the InvokeDB pipeline)
+
+All public, through the GitHub API:
+
+- **Workflow runs** of `implement.yml`, `revise.yml`, `repair.yml`, `resolve.yml`,
+  `review.yml`, `security-fix.yml`, `deps-update.yml`: start, end, conclusion, jobs and steps
+  with timings.
+- **The Claude result line in each run's log**: `total_cost_usd`, `num_turns`, `duration_ms`,
+  `is_error`, `subtype` (checked 2026-11-28: present in `implement.yml` logs).
+- **Pull requests labelled `agent-pr`** (76 merged on 2026-11-28) and their issues: opened,
+  labels over time (`review-ok`, `review-changes`, `agent-stuck`, `hold`), review verdicts,
+  revision rounds, CI results, merge time, diff size.
+- **Deploys and E2E** (`cd.yml`, `e2e.yml`) after each merge.
+
+## Tables in InvokeDB
+
+Made by a setup script through InvokeDB's MCP server (`create_table`, which takes string, number
+and date columns), so the schema is code. Relations are plain id columns (`run_id`,
+`parent_span_id`), not link columns: traces are many rows and are joined by the app.
+
+| Table          | One row per                           | Main columns                                                                                                                                                                                                         |
+| -------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runs`         | agent run (one workflow run)          | `run_id`, `source` (`invokedb-pipeline`), `agent` (implement, revise, repair, …), `issue`, `pr`, `model`, `started_at`, `ended_at`, `duration_ms`, `num_turns`, `cost_usd`, `outcome` (success, error, stuck), `url` |
+| `spans`        | step inside a run                     | `span_id`, `run_id`, `parent_span_id`, `name`, `kind` (job, step, llm, tool), `started_at`, `duration_ms`, `status`, `error`                                                                                         |
+| `work_items`   | issue worked by the agent, end to end | `issue`, `pr`, `labelled_at`, `pr_opened_at`, `first_ci_at`, `first_verdict_at`, `merged_at`, `deployed_at`, `e2e_at`, `review_rounds`, `repairs`, `outcome`, `cost_usd` (sum of its runs), `lines_changed`          |
+| `eval_cases`   | case in a dataset                     | `case_id`, `dataset`, `input`, `expected`, `tags`                                                                                                                                                                    |
+| `eval_results` | (case or work item) × judge           | `result_id`, `subject` (case id or PR), `judge`, `score`, `passed`, `reasoning`, `judge_model`, `judged_at`, `cost_usd`                                                                                              |
+| `judges`       | rubric                                | `judge`, `version`, `rubric`, `model`, `scale`                                                                                                                                                                       |
+
+## Time to signal
+
+For each work item: labelled → PR opened → first CI result → first review verdict → merged →
+deployed → E2E passed. The dashboard shows each gap's median and p90 over time, and which one
+grew.
+
+## LLM as a judge (first judges)
+
+Run over merged and closed agent PRs (issue body + "Done when" + diff + review threads):
+
+- **Scope:** did the PR stay inside its issue?
+- **Done when met:** each checklist item met, partly met or not, with a quote from the diff.
+- **Code quality:** tests added for new pure logic, conventions of `AGENTS.md`.
+
+Each judge is versioned in `judges`; results keep the judge version and model, so a changed
+rubric doesn't mix with older scores. A small hand-labelled set checks the judge itself
+(agreement with the owner's labels).
+
+## The app (Next.js)
+
+- Server side only talks to InvokeDB (API key in env, never in the browser).
+- Pages: overview (runs, cost, pass rate, time to signal), runs list and a run's trace
+  (waterfall of spans), work items, evals (scores by judge over time, worst cases), judges.
+- A collector (a script, then a scheduled GitHub Action in this repo) pulls new runs since the
+  last one, idempotent on `run_id`.
+- Later: a tracing SDK (`POST /api/traces`) for other agents; an InvokeDB webhook on
+  `eval_results` to alert when a pass rate drops.
+
+## Needs from the owner
+
+- A **read-write API key for all tables** on the personal InvokeDB account, in `.env.local`
+  (gitignored), never committed or pasted into chat.
+- The account's plan caps: traces are many rows and calls; mark the account internal in
+  InvokeDB's admin area (no counted caps) or put it on Pro.
+- An Anthropic API key for the judges (`.env.local`).
