@@ -1,6 +1,8 @@
 import { parse_db_date } from './dates.mjs';
 
-export const REPO_URL = 'https://github.com/stevehetz/invokedb';
+export function repo_url(repo: string): string {
+    return `https://github.com/${repo}`;
+}
 
 const AGENT_SLOT: Record<string, number> = {
     implement: 1,
@@ -12,9 +14,18 @@ const AGENT_SLOT: Record<string, number> = {
     'deps-update': 7
 };
 
-/** The CSS colour of an agent: a fixed categorical slot, so it never changes with filters. */
-export function agent_color(agent: string): string {
-    return `var(--series-${AGENT_SLOT[agent] ?? 8})`;
+/**
+ * The CSS colour of an agent: a fixed categorical slot, so it never changes with filters. The
+ * usual names keep their slots in every project; others take a slot by their place in the
+ * project's `agent_workflows`.
+ */
+export function agent_color(agent: string, order: string[] = []): string {
+    const slot = AGENT_SLOT[agent] ?? (order.indexOf(agent) >= 0 ? (order.indexOf(agent) % 8) + 1 : 8);
+    return `var(--series-${slot})`;
+}
+
+export function project_path(project: string, rest = ''): string {
+    return `/p/${encodeURIComponent(project)}${rest}`;
 }
 
 export function money(n: number | null | undefined, digits = 2): string {

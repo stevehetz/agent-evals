@@ -464,3 +464,57 @@ details.data-table {
 .error-box {
     border-color: var(--critical);
 }
+
+/* Projects list */
+.project-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px;
+}
+@media (max-width: 400px) {
+    .project-list {
+        grid-template-columns: 1fr;
+    }
+}
+.project-card {
+    display: block;
+    color: var(--ink);
+    margin: 0;
+}
+.project-card:hover {
+    text-decoration: none;
+    border-color: var(--accent);
+}
+.project-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.project-head h2 {
+    margin: 0;
+}
+.sub-inline {
+    color: var(--ink-2);
+    font-size: 13px;
+}
+.project-desc {
+    color: var(--ink-2);
+    font-size: 14px;
+    margin: 6px 0 0;
+}
+.project-stats {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    gap: 8px 16px;
+    margin: 14px 0 0;
+}
+.project-stats dt {
+    color: var(--ink-2);
+    font-size: 12px;
+}
+.project-stats dd {
+    margin: 0;
+    font-weight: 600;
+}

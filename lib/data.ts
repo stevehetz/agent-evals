@@ -3,7 +3,21 @@
 import 'server-only';
 import { cacheLife } from 'next/cache';
 import { InvokeDB } from './invokedb.mjs';
+import { active_projects } from './projects.mjs';
 import { TABLE } from './schema.mjs';
+
+export interface Project {
+    project: string;
+    name: string;
+    repo: string;
+    description: string;
+    agent_workflows: string[];
+    agent_pr_label: string | null;
+    ci_workflow: string | null;
+    deploy_workflow: string | null;
+    e2e_workflow: string | null;
+    active: boolean;
+}
 
 export interface Run {
     _id: string;
@@ -20,6 +34,7 @@ export interface Run {
     cost_usd: number | null;
     outcome: string;
     url: string;
+    project: string;
 }
 
 export interface Span {
@@ -47,21 +62,41 @@ function db() {
     return new InvokeDB();
 }
 
-/** Every run, for the overview (a few hundred rows; cached for a few minutes). */
-export async function all_runs(): Promise<Run[]> {
-    'use cache';
-    cacheLife('minutes');
-    return (await db().query_all(TABLE.runs)) as Run[];
+interface Filter {
+    column: string;
+    op: string;
+    value: string | number;
 }
 
-/** One page of runs, newest first. */
+const in_project = (project: string): Filter => ({ column: 'project', op: 'eq', value: project });
+
+/** The active projects, in the table's order. */
+export async function projects(): Promise<Project[]> {
+    'use cache';
+    cacheLife('minutes');
+    return active_projects(await db().query_all(TABLE.projects)) as Project[];
+}
+
+export async function project(slug: string): Promise<Project | null> {
+    return (await projects()).find(p => p.project === slug) ?? null;
+}
+
+/** Every run of a project, for its overview (a few hundred rows; cached for a few minutes). */
+export async function all_runs(project: string): Promise<Run[]> {
+    'use cache';
+    cacheLife('minutes');
+    return (await db().query_all(TABLE.runs, { filters: [in_project(project)] })) as Run[];
+}
+
+/** One page of a project's runs, newest first. */
 export async function runs_page(
+    project: string,
     filters: RunFilters,
     cursor: string | null
 ): Promise<{ data: Run[]; next_cursor: string | null }> {
     'use cache';
     cacheLife('minutes');
-    const where = [];
+    const where: Filter[] = [in_project(project)];
     if (filters.agent) where.push({ column: 'agent', op: 'eq', value: filters.agent });
     if (filters.outcome) where.push({ column: 'outcome', op: 'eq', value: filters.outcome });
     if (filters.pr) where.push({ column: 'pr', op: 'eq', value: filters.pr });
@@ -73,19 +108,20 @@ export async function runs_page(
     });
 }
 
+/** A run of the project and its spans; null when the run isn't the project's. */
 export async function run_with_spans(
+    project: string,
     run_id: string
 ): Promise<{ run: Run | null; spans: Span[] }> {
     'use cache';
     cacheLife('minutes');
     const client = db();
-    const [runs, spans] = await Promise.all([
-        client.query_all(TABLE.runs, {
-            filters: [{ column: 'run_id', op: 'eq', value: run_id }]
-        }),
-        client.query_all(TABLE.spans, {
-            filters: [{ column: 'run_id', op: 'eq', value: run_id }]
-        })
-    ]);
-    return { run: (runs[0] as Run) ?? null, spans: spans as Span[] };
+    const runs = (await client.query_all(TABLE.runs, {
+        filters: [{ column: 'run_id', op: 'eq', value: run_id }, in_project(project)]
+    })) as Run[];
+    if (!runs[0]) return { run: null, spans: [] };
+    const spans = await client.query_all(TABLE.spans, {
+        filters: [{ column: 'run_id', op: 'eq', value: run_id }]
+    });
+    return { run: runs[0], spans: spans as Span[] };
 }

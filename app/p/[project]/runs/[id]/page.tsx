@@ -3,29 +3,29 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { Outcome } from '@/components/outcome';
-import { run_with_spans, type Span } from '@/lib/data';
-import { REPO_URL, agent_color, duration, money, when } from '@/lib/format';
+import { project as get_project, run_with_spans, type Span } from '@/lib/data';
+import { agent_color, duration, money, project_path, repo_url, when } from '@/lib/format';
 import { waterfall } from '@/lib/stats.mjs';
 
-export default function RunPage({ params }: PageProps<'/runs/[id]'>) {
+type Props = PageProps<'/p/[project]/runs/[id]'>;
+
+export default function RunPage({ params }: Props) {
     return (
-        <>
-            <p className="sub">
-                <Link href="/runs">← Runs</Link>
-            </p>
-            <Suspense fallback={<p className="empty">Loading the run…</p>}>
-                <Run params={params} />
-            </Suspense>
-        </>
+        <Suspense fallback={<p className="empty">Loading the run…</p>}>
+            <Run params={params} />
+        </Suspense>
     );
 }
 
-async function Run({ params }: { params: PageProps<'/runs/[id]'>['params'] }) {
+async function Run({ params }: { params: Props['params'] }) {
     await connection();
-    const { id } = await params;
+    const { project: slug, id } = await params;
     if (!/^\d+-\d+$/.test(id)) notFound();
-    const { run, spans } = await run_with_spans(id);
+    const p = await get_project(slug);
+    if (!p) notFound();
+    const { run, spans } = await run_with_spans(p.project, id);
     if (!run) notFound();
+    const REPO_URL = repo_url(p.repo);
     const w = waterfall(spans) as {
         job: Span | undefined;
         total_ms: number;
@@ -34,8 +34,14 @@ async function Run({ params }: { params: PageProps<'/runs/[id]'>['params'] }) {
 
     return (
         <>
+            <p className="sub">
+                <Link href={project_path(p.project, '/runs')}>← {p.name} runs</Link>
+            </p>
             <h1>
-                <span className="swatch" style={{ background: agent_color(run.agent) }} />
+                <span
+                    className="swatch"
+                    style={{ background: agent_color(run.agent, p.agent_workflows) }}
+                />
                 {run.agent}
                 {run.pr ? ` · PR #${run.pr}` : ''}
             </h1>
