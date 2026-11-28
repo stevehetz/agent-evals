@@ -98,7 +98,7 @@ update, since the admin area refuses an admin's own account).
 
 ### The cloud agent (stevehetzl/agent-pipeline)
 
-The workflows in `.github/workflows/` other than `ci.yml` are thin callers of
+The workflows in `.github/workflows/` other than `ci.yml` and `collect.yml` are thin callers of
 [agent-pipeline](https://github.com/stevehetzl/agent-pipeline)'s reusable workflows (adopted
 2026-11-28, agent-pipeline#3), the same pipeline InvokeDB runs:
 
@@ -123,6 +123,11 @@ The workflows in `.github/workflows/` other than `ci.yml` are thin callers of
 - `.env.local` (gitignored, never commit it or print it): `INVOKEDB_BASE`
   (`https://api.invokedb.com`) and `INVOKEDB_API_KEY` (read-write, all tables). Only server-side
   code and scripts use the key; it must never reach the browser.
+- **The hourly collector** (`.github/workflows/collect.yml`, #6) runs `npm run collect` in
+  Actions with the repo secrets `INVOKEDB_API_KEY` (the read-write key) and `INVOKEDB_BASE`, and
+  reads GitHub with the workflow token or `COLLECT_GITHUB_TOKEN` (optional, for another repo's
+  job logs if the workflow token can't read them). It's the only workflow with an InvokeDB key;
+  the agent workflows have none. Without the secrets it leaves a notice and stops.
 - Rows: `POST /api/v1/query`, `/count`, `/create`, `PUT /api/v1/update`, `POST /api/v1/delete`
   (bearer key). See `~/dev/invokedb/AGENTS.md` ("Richer queries", "MCP server") and the per-table
   API docs in the app.
