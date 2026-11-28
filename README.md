@@ -81,6 +81,11 @@ its `spans` (the job, its steps, the Claude step as `llm`), and, when the projec
 PR label, every PR with that label a `work_items` row with its time-to-signal timestamps and,
 7 days after its merge, whether it escaped.
 
+**Every hour**, `.github/workflows/collect.yml` runs the same collector in GitHub Actions (also
+by hand: Actions → Collect → Run workflow, optionally for one project). It needs the repo
+secrets `INVOKEDB_API_KEY` (read-write, all tables) and `INVOKEDB_BASE`; without them it
+notes that and stops.
+
 ### Escaped defects: the rules and their limits
 
 A merged agent PR **escaped** if, within 7 days of its merge (rules in `lib/escapes.mjs`):
