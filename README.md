@@ -27,6 +27,9 @@ Early. See [`docs/PLAN.md`](docs/PLAN.md) and the issues.
 
 ## The app
 
+**Live: https://agent-evals-flax.vercel.app** (Vercel; `main` deploys to production, each PR
+gets a preview).
+
 ```sh
 npm install
 npm run dev        # http://localhost:3000

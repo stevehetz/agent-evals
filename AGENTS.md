@@ -34,6 +34,15 @@ and trace pages (#3) are built.
   tooltip, a table view), no chart library. Works at phone width.
 - CI (`.github/workflows/ci.yml`): lint, typecheck (`next typegen && tsc`), tests and build on
   every PR and push to `main`.
+- **Hosting: Vercel**, live at https://agent-evals-flax.vercel.app (`agent-evals.vercel.app` is
+  someone else's). The project `agent-evals` is on the owner's **personal Hobby account**, team
+  slug `steve-cfd0` (sign in with **Continue with GitHub**; signing in by email lands on a
+  different account, Dirty Devices LLC). Vercel's GitHub integration deploys `main` to
+  production and every PR to a preview (its own URL, behind Vercel's login). Env vars in the
+  project (Production and Preview): `INVOKEDB_API_KEY`, a **read-only** key for all tables
+  (`agent-evals-vercel`; the read-write key stays in `.env.local` for the collector), and
+  `INVOKEDB_BASE`. Nothing in the repo configures Vercel; a new env var is added in the
+  project's settings, then redeployed.
 - **Dates read back from InvokeDB** are `YYYY-MM-DD hh:mm:SS A` in UTC, to the minute (the
   seconds are lost on the way out; stevehetz/invokedb#356). Always parse them with
   `parse_db_date` (`lib/dates.mjs`), never `Date.parse`, which reads them as local time.
