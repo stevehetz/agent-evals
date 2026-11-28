@@ -1,0 +1,32 @@
+# Two dependency PRs a month (stevehetzl/agent-pipeline's deps-update workflow).
+name: Monthly dependency updates
+
+on:
+  schedule:
+    - cron: '0 9 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+concurrency:
+  group: deps-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    uses: stevehetzl/agent-pipeline/.github/workflows/deps-update.yml@main
+    with:
+      node_version: '22'
+      projects: '`.` (the Next.js app and its scripts)'
+      groups: >-
+        `next` with `eslint-config-next` and `@next/*`; `react` with `react-dom` and
+        `@types/react*`.
+      checks: >-
+        `npm ci --no-audit --no-fund`, then `npm run lint`, `npm run typecheck`, `npm test` and
+        `npm run build` must pass.
+      never: Never run `npm run collect` or anything else that writes to InvokeDB.
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

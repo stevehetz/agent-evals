@@ -1,0 +1,29 @@
+# Claude reviews every PR and labels the verdict (stevehetzl/agent-pipeline's review workflow).
+# Keep the name "Review": auto-merge and revise look for it.
+name: Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  id-token: write
+
+concurrency:
+  group: review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    uses: stevehetzl/agent-pipeline/.github/workflows/review.yml@main
+    with:
+      focus: |
+        - the InvokeDB API key must never reach the browser: `lib/data.ts` is server-only, client
+          components get plain data, and nothing named NEXT_PUBLIC_* holds it
+        - pages follow the Next.js 16 Cache Components rules in AGENTS.md (`connection()` inside
+          `<Suspense>`, so the build never needs the key); new pure logic in `lib/` has tests
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

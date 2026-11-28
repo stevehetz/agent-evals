@@ -1,0 +1,40 @@
+# Fixes or answers a review-changes review (stevehetzl/agent-pipeline's revise workflow).
+name: Revise
+
+on:
+  workflow_run:
+    workflows: [Review, CI]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+  id-token: write
+
+concurrency:
+  group: revise-${{ github.event.workflow_run.head_branch || inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  revise:
+    uses: stevehetzl/agent-pipeline/.github/workflows/revise.yml@main
+    with:
+      pr: ${{ inputs.pr }}
+      node_version: '22'
+      checks: >-
+        `npm ci --no-audit --no-fund`, then `npm run lint`, `npm run typecheck`, `npm test` and
+        `npm run build` (the build needs no InvokeDB key). There is no InvokeDB key here.
+      never: >-
+        Never run `npm run collect`, `npm run setup:tables`, `scripts/projects.mjs` or anything
+        else that writes to InvokeDB, and never create or edit `.env.local`.
+      project_number: 2
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
