@@ -52,7 +52,7 @@ projects (#11) and time to signal (#4) are built.
   tooltip, a table view), no chart library. Works at phone width.
 - CI (`.github/workflows/ci.yml`): lint, typecheck (`next typegen && tsc`), tests and build on
   every PR and push to `main`.
-- **Hosting: Vercel**, live at https://agent-evals-flax.vercel.app (`agent-evals.vercel.app` is
+- **Hosting: Vercel**, live at https://agent-evals-app.vercel.app (`agent-evals.vercel.app` is
   someone else's). The project `agent-evals` is on the owner's **personal Hobby account**, team
   slug `steve-cfd0` (sign in with **Continue with GitHub**; signing in by email lands on a
   different account, Dirty Devices LLC). Vercel's GitHub integration deploys `main` to
