@@ -94,6 +94,28 @@ update, since the admin area refuses an admin's own account).
 - Gaps found in InvokeDB (missing API or MCP features) become issues in `stevehetzl/invokedb`,
   not workarounds here when they're small to fix there.
 
+### The cloud agent (stevehetzl/agent-pipeline)
+
+The workflows in `.github/workflows/` other than `ci.yml` are thin callers of
+[agent-pipeline](https://github.com/stevehetzl/agent-pipeline)'s reusable workflows (adopted
+2026-11-28, agent-pipeline#3), the same pipeline InvokeDB runs:
+
+- The owner labels an issue `agent`; the **queue** starts **implement** on it, one at a time, in
+  board order. The agent branches, makes the change, runs lint, typecheck, tests and build, and
+  opens a PR labelled `agent-pr`.
+- **Review** (Claude) labels each PR `review-ok` or `review-changes`; **revise** answers or fixes
+  the findings (2 rounds at most); **repair** fixes failed CI; **resolve** merges `main` into
+  conflicting PRs; **automerge** merges once CI passed and the review said `review-ok`. A PR
+  touching `.github/` gets `needs-owner` instead. `hold` keeps any PR for the owner.
+- `agent-stuck` means it needs the owner; `agent-found` issues are follow-ups an agent filed
+  (bugs are queued by themselves, the rest wait for the owner's `agent`).
+- **security-fix** (CodeQL, every 3 hours) and **deps-update** (monthly) open their own PRs.
+- The agents have no InvokeDB key and must never write to it (their callers say so). Settings
+  for the agents (check commands, the review's focus) are the callers' `with:` inputs.
+- Secrets: `CLAUDE_CODE_OAUTH_TOKEN` (set), `PROJECTS_TOKEN` (optional, for board order; without
+  it the queue takes issues by number and follow-ups aren't added to the board).
+- The callers use `@main` until agent-pipeline tags `v1`; then they move to `@v1`.
+
 ## InvokeDB access
 
 - `.env.local` (gitignored, never commit it or print it): `INVOKEDB_BASE`

@@ -1,0 +1,39 @@
+# Fixes a failed CI run, or opens an issue with the diagnosis (stevehetzl/agent-pipeline's
+# repair workflow). Vercel deploys aren't watched yet (#18).
+name: Repair
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The failed run to repair
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: read
+  id-token: write
+
+concurrency:
+  group: repair-${{ github.event.workflow_run.head_branch || 'dispatch' }}
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    uses: stevehetzl/agent-pipeline/.github/workflows/repair.yml@main
+    with:
+      run_id: ${{ inputs.run_id }}
+      node_version: '22'
+      checks: >-
+        CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run lint`, `npm run typecheck`,
+        `npm test` and `npm run build` (no InvokeDB key needed).
+      never: >-
+        Never run `npm run collect`, `npm run setup:tables`, `scripts/projects.mjs` or anything
+        else that writes to InvokeDB, and never create or edit `.env.local`.
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

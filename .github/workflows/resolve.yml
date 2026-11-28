@@ -1,0 +1,41 @@
+# Merges main into conflicting agent and dependency PRs (stevehetzl/agent-pipeline's resolve
+# workflow).
+name: Resolve conflicts
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '20,50 * * * *'
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number (empty checks every open PR)
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+concurrency:
+  group: resolve
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    uses: stevehetzl/agent-pipeline/.github/workflows/resolve.yml@main
+    with:
+      pr: ${{ inputs.pr }}
+      node_version: '22'
+      checks: >-
+        `npm ci --no-audit --no-fund`, then `npm run lint`, `npm run typecheck`, `npm test` and
+        `npm run build`.
+      never: >-
+        Never run `npm run collect` or anything else that writes to InvokeDB, and never create
+        or edit `.env.local`.
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
