@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   review:
-    uses: stevehetzl/agent-pipeline/.github/workflows/review.yml@main
+    uses: stevehetzl/agent-pipeline/.github/workflows/review.yml@v1
     with:
       focus: |
         - the InvokeDB API key must never reach the browser: `lib/data.ts` is server-only, client

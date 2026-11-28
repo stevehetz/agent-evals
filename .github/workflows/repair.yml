@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   repair:
-    uses: stevehetzl/agent-pipeline/.github/workflows/repair.yml@main
+    uses: stevehetzl/agent-pipeline/.github/workflows/repair.yml@v1
     with:
       run_id: ${{ inputs.run_id }}
       node_version: '22'

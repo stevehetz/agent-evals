@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   resolve:
-    uses: stevehetzl/agent-pipeline/.github/workflows/resolve.yml@main
+    uses: stevehetzl/agent-pipeline/.github/workflows/resolve.yml@v1
     with:
       pr: ${{ inputs.pr }}
       node_version: '22'
