@@ -2,10 +2,12 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
+import { BarChart, type BarDay } from '@/components/bar-chart';
 import { GapChart, MEDIAN_COLOR, P90_COLOR, type GapPoint } from '@/components/gap-chart';
 import { Outcome } from '@/components/outcome';
-import { project as get_project, work_items } from '@/lib/data';
-import { day_label, project_path, repo_url, short_duration, when } from '@/lib/format';
+import { project as get_project, work_items, type WorkItem } from '@/lib/data';
+import { escape_rate } from '@/lib/escapes.mjs';
+import { day_label, percent, project_path, repo_url, short_duration, when } from '@/lib/format';
 import { GAPS, time_to_signal } from '@/lib/time-to-signal.mjs';
 
 const RANGES = [
@@ -259,7 +261,122 @@ async function Signal({ params, searchParams }: Props) {
                     </section>
                 </>
             )}
+
+            <Escapes items={items} days={days} repo={repo} />
         </>
+    );
+}
+
+const KIND_LABEL: Record<string, string> = {
+    fix: 'bug fix',
+    repair: 'repair',
+    security: 'security fix',
+    revert: 'revert',
+    reopened: 'issue reopened'
+};
+
+/** The escape rate over time and the escapes with their evidence (#15, lib/escapes.mjs). */
+function Escapes({ items, days, repo }: { items: WorkItem[]; days: number; repo: string }) {
+    const e = escape_rate(items, { days });
+    const per = e.size === 'week' ? 'week' : 'day';
+    const bars: BarDay[] = e.buckets.map(b => ({
+        day: b.start,
+        label: day_label(b.start),
+        values: { escaped: b.escaped, held: b.decided - b.escaped }
+    }));
+
+    return (
+        <section className="card">
+            <h2>Escaped defects</h2>
+            <p className="card-note">
+                A merged agent PR escaped when, within 7 days of its merge, a bug fix, repair or
+                security PR changed one of its files (lockfiles, <code>docs/</code> and{' '}
+                <code>*.md</code> don&apos;t count), a PR reverted it, or its issue was reopened.
+                Decided once the 7 days have passed; the file overlap is a heuristic, so check the
+                evidence. Grouped by the {per} of the merge, UTC.
+            </p>
+            <div className="tiles">
+                <Tile
+                    label="Escape rate"
+                    value={percent(e.rate)}
+                    note={`${e.escaped} of ${e.decided} decided`}
+                />
+                <Tile label="Not decided yet" value={String(e.pending)} note="merged under 7 days ago" />
+            </div>
+            {e.decided === 0 ? (
+                <p className="empty">
+                    No merged item in this range is decided yet
+                    {e.merged === 0 ? '' : ': they merged less than 7 days ago'}.
+                </p>
+            ) : (
+                <>
+                    <BarChart
+                        title={`Decided merged items per ${per}: escaped and not`}
+                        days={bars}
+                        series={[
+                            { key: 'escaped', label: 'Escaped', color: 'var(--critical)' },
+                            { key: 'held', label: 'No escape', color: 'var(--series-1)' }
+                        ]}
+                    />
+                    <h3>The escapes</h3>
+                    {e.escapes.length === 0 ? (
+                        <p className="empty">None in this range.</p>
+                    ) : (
+                        <div className="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>PR</th>
+                                        <th>Issue</th>
+                                        <th>Merged</th>
+                                        <th>Kind</th>
+                                        <th>Fixed by</th>
+                                        <th>Shared files</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {e.escapes.map(x => (
+                                        <tr key={x.pr}>
+                                            <td>
+                                                <a href={`${repo}/pull/${x.pr}`}>#{x.pr}</a>
+                                            </td>
+                                            <td>
+                                                {x.issue ? (
+                                                    <a href={`${repo}/issues/${x.issue}`}>
+                                                        #{x.issue}
+                                                    </a>
+                                                ) : (
+                                                    '–'
+                                                )}
+                                            </td>
+                                            <td>{when(x.merged_at)}</td>
+                                            <td>{x.kind ? (KIND_LABEL[x.kind] ?? x.kind) : '–'}</td>
+                                            <td>
+                                                {x.by ? (
+                                                    <a href={`${repo}/pull/${x.by}`}>#{x.by}</a>
+                                                ) : (
+                                                    '–'
+                                                )}
+                                            </td>
+                                            <td>
+                                                {x.files.length
+                                                    ? x.files.map((f, i) => (
+                                                          <span key={f}>
+                                                              {i > 0 && ', '}
+                                                              <code>{f}</code>
+                                                          </span>
+                                                      ))
+                                                    : '–'}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </>
+            )}
+        </section>
     );
 }
 

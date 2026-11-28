@@ -44,6 +44,17 @@ For each work item: labelled → PR opened → first CI result → first review 
 deployed → E2E passed. The dashboard shows each gap's median and p90 over time, and which one
 grew.
 
+## Escaped defects (#15)
+
+The companion to time to signal: "passed" isn't "right". A merged agent PR **escaped** if,
+within 7 days of its merge, a bug-fix, repair or security PR changed one of its files
+(lockfiles, `docs/` and `*.md` don't count), a revert of it merged, or its issue was reopened.
+Rules in `lib/escapes.mjs`; `work_items` gets `escaped` (1/0, null until the 7 days have
+passed), `escaped_by`, `escape_kind` (`fix`, `repair`, `security`, `revert`, `reopened`) and
+`escape_files`. The Time to signal page shows the escape rate (escaped / decided merged items)
+per day or week of the merge, and each escape with the PR that fixed it and the shared files.
+The file overlap is a heuristic, so the evidence is shown for a person to judge.
+
 ## LLM as a judge (first judges)
 
 Run over merged and closed agent PRs (issue body + "Done when" + diff + review threads):

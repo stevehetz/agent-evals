@@ -105,6 +105,10 @@ export interface WorkItem {
     cost_usd: number | null;
     lines_changed: number | null;
     project: string;
+    escaped?: number | null;
+    escaped_by?: number | null;
+    escape_kind?: string | null;
+    escape_files?: string | null;
 }
 
 /** Every work item of a project, for time to signal (one per agent PR; cached a few minutes). */
