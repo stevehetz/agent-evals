@@ -10,16 +10,30 @@ dashboard. The data lives in **InvokeDB** (https://invokedb.com, the owner's own
 `stevehetz/invokedb`, checked out at `~/dev/invokedb`) in the owner's personal account. The first
 agent measured is InvokeDB's own GitHub Actions agent pipeline (`implement.yml`, `revise.yml`,
 `repair.yml`, `resolve.yml`, `review.yml`, `security-fix.yml`, `deps-update.yml` in
-`stevehetz/invokedb`). Status: the tables exist (#1) and the collector fills them (#2); the app
-is next.
+`stevehetz/invokedb`). Status: the tables (#1), the collector (#2) and the app's overview, runs
+and trace pages (#3) are built.
 
 ## Code
 
-- Plain ESM (`.mjs`), Node 22, no dependencies so far. `lib/` is shared by the scripts and,
-  later, the app: `parse.mjs` and `signal.mjs` are pure (a job and its log → `runs`/`spans`; a
-  PR → a `work_items` row) and have unit tests in `test/` (`npm test`, `node:test`); new pure
-  logic gets tests too. `github.mjs` and `invokedb.mjs` are thin clients, `collect.mjs` the
-  orchestration.
+- Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
+  `parse.mjs`, `signal.mjs` and `stats.mjs` are pure (a job and its log → `runs`/`spans`; a PR →
+  a `work_items` row; runs → the overview and a trace's waterfall) and have unit tests in
+  `test/` (`npm test`, `node:test`); new pure logic gets tests too. `github.mjs` and
+  `invokedb.mjs` are thin clients, `collect.mjs` the orchestration.
+- **The app** is Next.js 16 (App Router, TypeScript) with **Cache Components** on: read
+  `node_modules/next/dist/docs/` before changing how pages fetch (the block below). Every page
+  reads InvokeDB at request time: an async component inside `<Suspense>` that first awaits
+  `connection()`, so `next build` never needs the key (CI builds without it). The reads in
+  `lib/data.ts` are `'use cache'` + `cacheLife('minutes')`. `lib/data.ts` imports
+  `server-only`: the key must never reach the browser, and nothing named `NEXT_PUBLIC_*` holds
+  it. Client components (`'use client'`) get plain data only (no functions as props).
+- Look: colours are tokens in `app/globals.css` (light, and dark from the device or
+  `data-theme`), from the dataviz reference palette: each agent has a fixed categorical slot
+  (`agent_color` in `lib/format.ts`, the order of `AGENTS` in `lib/stats.mjs`), outcomes use the
+  status colours with their word. Charts are hand-drawn SVG (`components/bar-chart.tsx`, hover
+  tooltip, a table view), no chart library. Works at phone width.
+- CI (`.github/workflows/ci.yml`): lint, typecheck (`next typegen && tsc`), tests and build on
+  every PR and push to `main`.
 - **Dates read back from InvokeDB** are `YYYY-MM-DD hh:mm:SS A` in UTC, to the minute (the
   seconds are lost on the way out; stevehetz/invokedb#356). Always parse them with
   `parse_db_date` (`lib/dates.mjs`), never `Date.parse`, which reads them as local time.
@@ -69,3 +83,13 @@ update, since the admin area refuses an admin's own account).
 - The repo is **public**: never commit keys, tokens or `.env*` files.
 - Read GitHub data with `gh` (public repo, the owner's login); no tokens in code.
 - An `ANTHROPIC_API_KEY` for the judges goes in `.env.local` too, when the judges are built.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

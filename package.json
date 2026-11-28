@@ -7,8 +7,27 @@
         "node": ">=22"
     },
     "scripts": {
+        "dev": "next dev",
+        "build": "next build",
+        "start": "next start",
+        "lint": "eslint",
+        "typecheck": "next typegen && tsc --noEmit",
+        "test": "node --test \"test/*.test.mjs\"",
         "setup:tables": "node scripts/setup-tables.mjs",
-        "collect": "node scripts/collect.mjs",
-        "test": "node --test \"test/*.test.mjs\""
+        "collect": "node scripts/collect.mjs"
+    },
+    "dependencies": {
+        "next": "16.4.6",
+        "react": "19.3.0",
+        "react-dom": "19.3.0",
+        "server-only": "^0.0.1"
+    },
+    "devDependencies": {
+        "@types/node": "^22",
+        "@types/react": "^19",
+        "@types/react-dom": "^19",
+        "eslint": "^9",
+        "eslint-config-next": "16.4.6",
+        "typescript": "^5"
     }
 }
