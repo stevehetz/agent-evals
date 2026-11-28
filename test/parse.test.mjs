@@ -8,7 +8,7 @@ import {
     parse_job_log,
     run_outcome
 } from '../lib/parse.mjs';
-import { branch_issue, changed_fields, link_maps } from '../lib/collect.mjs';
+import { branch_issue, changed_fields, is_agent_pr, link_maps } from '../lib/collect.mjs';
 import { parse_db_date, same_minute } from '../lib/dates.mjs';
 
 // The shape of a real implement.yml job log (2026-11-28), shortened
@@ -154,6 +154,7 @@ test('build_run fills the PR from the issue, and the issue from the PR', () => {
         issue_by_pr: new Map([[335, 329]])
     };
     const run = build_run({
+        project: 'invokedb',
         workflow_path: '.github/workflows/implement.yml',
         run: RUN,
         job: JOB,
@@ -162,7 +163,7 @@ test('build_run fills the PR from the issue, and the issue from the PR', () => {
     });
     assert.deepEqual(run, {
         run_id: '46142606817-140971661919',
-        source: 'invokedb-pipeline',
+        source: 'github-actions',
         agent: 'implement',
         issue: 345,
         pr: 347,
@@ -173,7 +174,8 @@ test('build_run fills the PR from the issue, and the issue from the PR', () => {
         num_turns: 58,
         cost_usd: 1.7092889999999996,
         outcome: 'success',
-        url: JOB.html_url
+        url: JOB.html_url,
+        project: 'invokedb'
     });
     const repair = build_run({
         workflow_path: 'repair',
@@ -208,9 +210,22 @@ test('link_maps and branch_issue', () => {
         labels: agent ? ['agent-pr'] : [],
         label_events: []
     });
-    const m = link_maps([pr(10, '5-a', 5, true), pr(11, '5-b', null, false), pr(12, 'main-fix', null, false)]);
+    const prs = [pr(10, '5-a', 5, true), pr(11, '5-b', null, false), pr(12, 'main-fix', null, false)];
+    const m = link_maps(prs, 'agent-pr');
     assert.equal(m.pr_by_branch.get('5-b'), 11);
     assert.equal(m.pr_by_issue.get(5), 10, 'the agent PR wins over a later non-agent PR');
+    assert.equal(
+        link_maps(prs, null).pr_by_issue.get(5),
+        10,
+        'without a label the first PR for the issue wins'
+    );
+    assert.equal(is_agent_pr(prs[0], 'agent-pr'), true);
+    assert.equal(is_agent_pr(prs[0], null), false, 'no label, no agent PRs');
+    assert.equal(
+        is_agent_pr({ labels: [], label_events: [{ name: 'bot-pr', at: 'x' }] }, 'bot-pr'),
+        true,
+        'a label taken off later still counts'
+    );
     assert.equal(m.issue_by_pr.get(11), 5, 'from the branch name');
     assert.equal(m.issue_by_pr.has(12), false);
     assert.equal(branch_issue('333-demo'), 333);

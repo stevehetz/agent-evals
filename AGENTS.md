@@ -7,17 +7,28 @@ design (data sources, tables, judges, app pages). Keep both current.
 
 agent-evals: agent evaluation, tracing, LLM-as-a-judge, time to signal and an observability
 dashboard. The data lives in **InvokeDB** (https://invokedb.com, the owner's own product, repo
-`stevehetz/invokedb`, checked out at `~/dev/invokedb`) in the owner's personal account. The first
-agent measured is InvokeDB's own GitHub Actions agent pipeline (`implement.yml`, `revise.yml`,
-`repair.yml`, `resolve.yml`, `review.yml`, `security-fix.yml`, `deps-update.yml` in
-`stevehetz/invokedb`). Status: the tables (#1), the collector (#2) and the app's overview, runs
-and trace pages (#3) are built.
+`stevehetz/invokedb`, checked out at `~/dev/invokedb`) in the owner's personal account.
+
+**Projects** (#11): each project is a GitHub repo whose agents are Claude Code in GitHub Actions
+(a row of the `projects` table: slug, repo, which workflows are agents, the agent PR label, and
+the CI/deploy/E2E workflows for time to signal). The first is `invokedb`, InvokeDB's own agent
+pipeline. Every row of `runs`, `work_items`, `eval_cases` and `eval_results` carries its
+`project`; spans join through `run_id`. Status: tables (#1), collector (#2), app (#3) and
+projects (#11) are built.
+
+- **Add a project:** `node scripts/projects.mjs add <slug> --repo owner/name --workflows a,b`
+  (plus `--agent-pr-label`, `--ci`, `--deploy`, `--e2e` if the repo has them), then
+  `npm run collect`. Change or turn one off (`active` 0) in its InvokeDB row.
+- Without `agent_pr_label`, a project has runs but no work items. The work-item rules
+  (`lib/signal.mjs`: the `agent` label on the issue, `review-ok`/`review-changes`) are InvokeDB's
+  conventions; another repo's may need options there.
 
 ## Code
 
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
-  `parse.mjs`, `signal.mjs` and `stats.mjs` are pure (a job and its log → `runs`/`spans`; a PR →
-  a `work_items` row; runs → the overview and a trace's waterfall) and have unit tests in
+  `parse.mjs`, `signal.mjs`, `stats.mjs` and `projects.mjs` are pure (a job and its log →
+  `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a trace's waterfall; a
+  `projects` row → checked settings) and have unit tests in
   `test/` (`npm test`, `node:test`); new pure logic gets tests too. `github.mjs` and
   `invokedb.mjs` are thin clients, `collect.mjs` the orchestration.
 - **The app** is Next.js 16 (App Router, TypeScript) with **Cache Components** on: read
@@ -27,9 +38,14 @@ and trace pages (#3) are built.
   `lib/data.ts` are `'use cache'` + `cacheLife('minutes')`. `lib/data.ts` imports
   `server-only`: the key must never reach the browser, and nothing named `NEXT_PUBLIC_*` holds
   it. Client components (`'use client'`) get plain data only (no functions as props).
+- Routes: `/` lists the projects; `/p/<project>` (overview), `/p/<project>/runs`,
+  `/p/<project>/runs/<run_id>`. Every read in `lib/data.ts` filters on the project, and a run
+  of another project reads as not found. `next.config.ts` redirects the pre-#11 `/runs` URLs to
+  InvokeDB's.
 - Look: colours are tokens in `app/globals.css` (light, and dark from the device or
   `data-theme`), from the dataviz reference palette: each agent has a fixed categorical slot
-  (`agent_color` in `lib/format.ts`, the order of `AGENTS` in `lib/stats.mjs`), outcomes use the
+  (`agent_color` in `lib/format.ts`: InvokeDB's agent names keep theirs everywhere, others take
+  one by their place in the project's `agent_workflows`), outcomes use the
   status colours with their word. Charts are hand-drawn SVG (`components/bar-chart.tsx`, hover
   tooltip, a table view), no chart library. Works at phone width.
 - CI (`.github/workflows/ci.yml`): lint, typecheck (`next typegen && tsc`), tests and build on
@@ -47,10 +63,12 @@ and trace pages (#3) are built.
   seconds are lost on the way out; stevehetz/invokedb#356). Always parse them with
   `parse_db_date` (`lib/dates.mjs`), never `Date.parse`, which reads them as local time.
   Durations are stored as their own `duration_ms` columns for that reason.
-- The collector is idempotent: a workflow run already in `runs` is skipped (after the backfill
-  it only lists runs from 2 days before the newest one), spans are written before their run,
-  and a work item (keyed by PR) is only updated when a field changed; merged-and-E2E'd or
-  closed ones aren't looked at again.
+- The collector loops over the active projects and is idempotent per project: a workflow run
+  already in that project's `runs` is skipped (after its backfill it only lists runs from 2
+  days before its newest one), spans are written before their run, and a work item (keyed by
+  project and PR) is only updated when a field changed; merged-and-E2E'd or closed ones aren't
+  looked at again. `scripts/migrations/` holds one-off data changes (the 2026-11-28 one put the
+  pre-#11 rows under `invokedb`).
 - The agent runs: one per job whose `claude-code-action` step ran. A job's log names its PR,
   issue or branch in `PR:`/`ISSUE:`/`BRANCH:` env lines; the rest comes from the PRs' links.
 

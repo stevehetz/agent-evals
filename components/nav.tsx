@@ -4,12 +4,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Suspense } from 'react';
 
-const LINKS = [
-    { href: '/', label: 'Overview' },
-    { href: '/runs', label: 'Runs' }
-];
-
-/** The nav with the current page marked; `Suspense` shows it unmarked until the path is known. */
+/**
+ * Projects, and inside a project (/p/<slug>/…) its Overview and Runs, with the current page
+ * marked. `Suspense` shows the plain nav until the path is known.
+ */
 export function Nav() {
     return (
         <Suspense fallback={<Links path="" />}>
@@ -23,16 +21,23 @@ function CurrentLinks() {
 }
 
 function Links({ path }: { path: string }) {
+    const m = /^\/p\/([^/]+)/.exec(path);
+    const slug = m ? decodeURIComponent(m[1]) : null;
+    const base = slug ? `/p/${encodeURIComponent(slug)}` : null;
+    const links = [{ href: '/', label: 'Projects', on: path === '/' }];
+    if (base) {
+        links.push(
+            { href: base, label: slug!, on: path === base },
+            { href: `${base}/runs`, label: 'Runs', on: path.startsWith(`${base}/runs`) }
+        );
+    }
     return (
         <nav className="nav">
-            {LINKS.map(l => {
-                const on = path && (l.href === '/' ? path === '/' : path.startsWith(l.href));
-                return (
-                    <Link key={l.href} href={l.href} aria-current={on ? 'page' : undefined}>
-                        {l.label}
-                    </Link>
-                );
-            })}
+            {links.map(l => (
+                <Link key={l.href} href={l.href} aria-current={l.on ? 'page' : undefined}>
+                    {l.label}
+                </Link>
+            ))}
         </nav>
     );
 }

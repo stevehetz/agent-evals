@@ -35,9 +35,10 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-- **Overview:** agent runs, cost, success rate and median run time for 7, 30 or 90 days or all
-  time; runs and cost per day; a table by agent.
-- **Runs:** every agent job, newest first, filtered by agent, outcome or PR.
+- **Projects:** each GitHub repo measured, with its runs, cost and success over 30 days.
+- **A project's overview:** agent runs, cost, success rate and median run time for 7, 30 or 90
+  days or all time; runs and cost per day; a table by agent.
+- **Runs:** every agent job of the project, newest first, filtered by agent, outcome or PR.
 - **A run:** its cost, turns, model and links, and its trace: the job's steps as a waterfall,
   with Claude's step marked.
 
@@ -57,12 +58,15 @@ The schema is `lib/schema.mjs`; the app imports it too.
 ## Collecting
 
 ```sh
+node scripts/projects.mjs list
+node scripts/projects.mjs add my-app --repo me/my-app --workflows claude,review \
+    [--agent-pr-label agent-pr] [--ci ci] [--deploy cd] [--e2e e2e] [--dry-run]
 npm run collect -- --dry-run --limit 10   # read GitHub, build rows, write nothing
-npm run collect                           # first run backfills; later runs add only new data
+npm run collect [-- --project my-app]     # a project's first run backfills it; later runs add only new data
 npm test                                  # unit tests (node:test, no dependencies)
 ```
 
-The collector reads `stevehetz/invokedb` with `GITHUB_TOKEN` or your `gh` login: every agent
-job (a job whose `claude-code-action` step ran) of the agent workflows becomes a `runs` row with
-its `spans` (the job, its steps, the Claude step as `llm`), and every `agent-pr` PR a
-`work_items` row with its time-to-signal timestamps.
+For each active project, the collector reads its repo with `GITHUB_TOKEN` or your `gh` login:
+every job of its agent workflows whose `claude-code-action` step ran becomes a `runs` row with
+its `spans` (the job, its steps, the Claude step as `llm`), and, when the project has an agent
+PR label, every PR with that label a `work_items` row with its time-to-signal timestamps.

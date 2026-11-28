@@ -1,44 +1,45 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { Outcome } from '@/components/outcome';
-import { runs_page, type RunFilters } from '@/lib/data';
-import { REPO_URL, agent_color, duration, money, when } from '@/lib/format';
-import { AGENTS } from '@/lib/stats.mjs';
+import { project as get_project, runs_page, type RunFilters } from '@/lib/data';
+import { agent_color, duration, money, project_path, repo_url, when } from '@/lib/format';
 
 const OUTCOMES = ['success', 'error', 'cancelled'];
 
-type Params = Awaited<PageProps<'/runs'>['searchParams']>;
+type Props = PageProps<'/p/[project]/runs'>;
 
 function one(v: string | string[] | undefined): string {
     return (Array.isArray(v) ? v[0] : v) || '';
 }
 
-export default function RunsPage({ searchParams }: PageProps<'/runs'>) {
+export default function RunsPage({ params, searchParams }: Props) {
     return (
-        <>
-            <h1>Runs</h1>
-            <p className="sub">Every agent job, newest first. Times are UTC.</p>
-            <Suspense fallback={<p className="empty">Loading runs…</p>}>
-                <Runs searchParams={searchParams} />
-            </Suspense>
-        </>
+        <Suspense fallback={<p className="empty">Loading runs…</p>}>
+            <Runs params={params} searchParams={searchParams} />
+        </Suspense>
     );
 }
 
-async function Runs({ searchParams }: { searchParams: PageProps<'/runs'>['searchParams'] }) {
+async function Runs({ params, searchParams }: Props) {
     await connection();
-    const params: Params = await searchParams;
-    const agent = one(params.agent);
-    const outcome = one(params.outcome);
-    const pr_text = one(params.pr);
-    const cursor = one(params.cursor) || null;
+    const { project: slug } = await params;
+    const p = await get_project(slug);
+    if (!p) notFound();
+    const query = await searchParams;
+    const agent = one(query.agent);
+    const outcome = one(query.outcome);
+    const pr_text = one(query.pr);
+    const cursor = one(query.cursor) || null;
     const filters: RunFilters = {
-        agent: AGENTS.includes(agent) ? agent : undefined,
+        agent: p.agent_workflows.includes(agent) ? agent : undefined,
         outcome: OUTCOMES.includes(outcome) ? outcome : undefined,
         pr: /^\d+$/.test(pr_text) ? Number(pr_text) : undefined
     };
-    const page = await runs_page(filters, cursor);
+    const page = await runs_page(p.project, filters, cursor);
+    const base = project_path(p.project, '/runs');
+    const repo = repo_url(p.repo);
 
     const keep = new URLSearchParams();
     if (filters.agent) keep.set('agent', filters.agent);
@@ -48,10 +49,12 @@ async function Runs({ searchParams }: { searchParams: PageProps<'/runs'>['search
 
     return (
         <>
-            <form className="controls" action="/runs">
+            <h1>Runs</h1>
+            <p className="sub">Every agent job of {p.name}, newest first. Times are UTC.</p>
+            <form className="controls" action={base}>
                 <select name="agent" defaultValue={filters.agent || ''} aria-label="Agent">
                     <option value="">All agents</option>
-                    {AGENTS.map(a => (
+                    {p.agent_workflows.map(a => (
                         <option key={a} value={a}>
                             {a}
                         </option>
@@ -73,7 +76,7 @@ async function Runs({ searchParams }: { searchParams: PageProps<'/runs'>['search
                     aria-label="Pull request number"
                 />
                 <button type="submit">Filter</button>
-                {filtered && <Link href="/runs">Clear</Link>}
+                {filtered && <Link href={base}>Clear</Link>}
             </form>
 
             <section className="card">
@@ -98,21 +101,23 @@ async function Runs({ searchParams }: { searchParams: PageProps<'/runs'>['search
                                 {page.data.map(r => (
                                     <tr key={r.run_id}>
                                         <td className="num">
-                                            <Link href={`/runs/${r.run_id}`}>{when(r.started_at)}</Link>
+                                            <Link href={`${base}/${r.run_id}`}>{when(r.started_at)}</Link>
                                         </td>
                                         <td>
                                             <span
                                                 className="swatch"
-                                                style={{ background: agent_color(r.agent) }}
+                                                style={{
+                                                    background: agent_color(r.agent, p.agent_workflows)
+                                                }}
                                             />
                                             {r.agent}
                                         </td>
                                         <td className="num">
-                                            {r.pr ? <a href={`${REPO_URL}/pull/${r.pr}`}>#{r.pr}</a> : '–'}
+                                            {r.pr ? <a href={`${repo}/pull/${r.pr}`}>#{r.pr}</a> : '–'}
                                         </td>
                                         <td className="num">
                                             {r.issue ? (
-                                                <a href={`${REPO_URL}/issues/${r.issue}`}>#{r.issue}</a>
+                                                <a href={`${repo}/issues/${r.issue}`}>#{r.issue}</a>
                                             ) : (
                                                 '–'
                                             )}
@@ -130,11 +135,11 @@ async function Runs({ searchParams }: { searchParams: PageProps<'/runs'>['search
                     </div>
                 )}
                 <div className="pager">
-                    <span>{cursor ? <Link href={`/runs?${keep}`}>← Newest</Link> : null}</span>
+                    <span>{cursor ? <Link href={`${base}?${keep}`}>← Newest</Link> : null}</span>
                     <span>
                         {page.next_cursor ? (
                             <Link
-                                href={`/runs?${new URLSearchParams([...keep, ['cursor', page.next_cursor]])}`}
+                                href={`${base}?${new URLSearchParams([...keep, ['cursor', page.next_cursor]])}`}
                             >
                                 Older →
                             </Link>
