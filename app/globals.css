@@ -24,6 +24,8 @@
     --critical: #dc3c3d;
     --good-text: #006c10;
     --critical-text: #b42324;
+    /* The selects' caret, in --ink-2 (an SVG background can't read a CSS variable) */
+    --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23666666' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 @media (prefers-color-scheme: dark) {
@@ -48,6 +50,7 @@
         --series-8: #eb6263;
         --good-text: #53c556;
         --critical-text: #f07c7d;
+        --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%239c9c9c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     }
 }
 
@@ -72,6 +75,7 @@
     --series-8: #eb6263;
     --good-text: #53c556;
     --critical-text: #f07c7d;
+    --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%239c9c9c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 * {
@@ -243,6 +247,16 @@ button {
 }
 input {
     width: 90px;
+}
+/* Our own caret, with room around it (the native one sits on the right edge) */
+select {
+    appearance: none;
+    padding-right: 34px;
+    background-image: var(--caret);
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    background-size: 12px 12px;
+    cursor: pointer;
 }
 button {
     cursor: pointer;
@@ -517,4 +531,43 @@ details.data-table {
 .project-stats dd {
     margin: 0;
     font-weight: 600;
+}
+
+/* A project's header: crumb, name, repo, and its Overview / Runs tabs */
+.project-header {
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+}
+.crumbs {
+    font-size: 13px;
+    color: var(--ink-2);
+    margin-bottom: 4px;
+}
+.crumbs a {
+    color: var(--ink-2);
+}
+.project-header .sub {
+    margin-bottom: 12px;
+}
+.tabs {
+    display: flex;
+    gap: 20px;
+    margin-bottom: -1px;
+}
+.tabs a {
+    color: var(--ink-2);
+    padding: 8px 0 10px;
+    border-bottom: 2px solid transparent;
+}
+.tabs a:hover {
+    color: var(--ink);
+    text-decoration: none;
+}
+.tabs a[aria-current='page'] {
+    color: var(--ink);
+    font-weight: 600;
+    border-bottom-color: var(--accent);
+}
+h1.page-title {
+    font-size: 18px;
 }

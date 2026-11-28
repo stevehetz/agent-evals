@@ -10,8 +10,7 @@ import {
     duration,
     money,
     percent,
-    project_path,
-    repo_url
+    project_path
 } from '@/lib/format';
 import { overview } from '@/lib/stats.mjs';
 
@@ -54,13 +53,6 @@ async function Overview({ params, searchParams }: Props) {
 
     return (
         <>
-            <h1>{p.name}</h1>
-            <p className="sub">
-                {p.description ? `${p.description} ` : ''}
-                <a href={repo_url(p.repo)}>{p.repo}</a> · every GitHub Actions job that ran Claude.
-                Days are UTC.
-            </p>
-
             <div className="controls" aria-label="Time range">
                 <div className="seg">
                     {RANGES.map(r => (
@@ -73,6 +65,7 @@ async function Overview({ params, searchParams }: Props) {
                         </Link>
                     ))}
                 </div>
+                <span className="sub-inline">Every GitHub Actions job that ran Claude. Days are UTC.</span>
             </div>
 
             <div className="tiles">

@@ -59,10 +59,11 @@ projects (#11) are built.
   (`agent-evals-vercel`; the read-write key stays in `.env.local` for the collector), and
   `INVOKEDB_BASE`. Nothing in the repo configures Vercel; a new env var is added in the
   project's settings, then redeployed.
-- **Dates read back from InvokeDB** are `YYYY-MM-DD hh:mm:SS A` in UTC, to the minute (the
-  seconds are lost on the way out; stevehetz/invokedb#356). Always parse them with
-  `parse_db_date` (`lib/dates.mjs`), never `Date.parse`, which reads them as local time.
-  Durations are stored as their own `duration_ms` columns for that reason.
+- **Dates read back from InvokeDB** are ISO 8601 UTC with milliseconds since
+  stevehetz/invokedb#365 (2026-11-28). Before that they were `YYYY-MM-DD hh:mm:SS A`, UTC, to
+  the minute; `parse_db_date` (`lib/dates.mjs`) reads both, so keep using it, and
+  `changed_fields` still compares work-item dates to the minute (harmless). Durations are
+  their own `duration_ms` columns.
 - The collector loops over the active projects and is idempotent per project: a workflow run
   already in that project's `runs` is skipped (after its backfill it only lists runs from 2
   days before its newest one), spans are written before their run, and a work item (keyed by
