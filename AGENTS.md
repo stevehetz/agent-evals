@@ -10,7 +10,15 @@ dashboard. The data lives in **InvokeDB** (https://invokedb.com, the owner's own
 `stevehetz/invokedb`, checked out at `~/dev/invokedb`) in the owner's personal account. The first
 agent measured is InvokeDB's own GitHub Actions agent pipeline (`implement.yml`, `revise.yml`,
 `repair.yml`, `resolve.yml`, `review.yml`, `security-fix.yml`, `deps-update.yml` in
-`stevehetz/invokedb`). Status: planned, nothing built yet.
+`stevehetz/invokedb`). Status: the tables exist (#1); nothing else is built yet.
+
+## Schema
+
+`lib/schema.mjs` is the one definition of the InvokeDB tables (string, number and date columns;
+booleans as 1/0 numbers). To change it, edit that file and run `node scripts/setup-tables.mjs`,
+which only adds tables and columns. Renames, type changes and drops are done by hand in the app.
+The account is marked internal in InvokeDB (no counted caps; done 2026-11-28 with a direct SQL
+update, since the admin area refuses an admin's own account).
 
 ## How work is tracked
 
