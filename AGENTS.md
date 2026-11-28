@@ -1,0 +1,44 @@
+# AGENTS.md
+
+Instructions for coding agents in this repo. `README.md` says what it is; `docs/PLAN.md` has the
+design (data sources, tables, judges, app pages). Keep both current.
+
+## What this is
+
+agent-evals: agent evaluation, tracing, LLM-as-a-judge, time to signal and an observability
+dashboard. The data lives in **InvokeDB** (https://invokedb.com, the owner's own product, repo
+`stevehetz/invokedb`, checked out at `~/dev/invokedb`) in the owner's personal account. The first
+agent measured is InvokeDB's own GitHub Actions agent pipeline (`implement.yml`, `revise.yml`,
+`repair.yml`, `resolve.yml`, `review.yml`, `security-fix.yml`, `deps-update.yml` in
+`stevehetz/invokedb`). Status: planned, nothing built yet.
+
+## How work is tracked
+
+- Issues in this repo, in priority order on the project board **agent-evals**
+  (https://github.com/users/stevehetz/projects/2). "What's next" is the top `Todo` item. The
+  board adds new open issues by itself (filter `is:issue is:open`).
+- Every change has an issue; branch `<issue>-<slug>`, open a PR with `Closes #N`. Merge only when
+  the owner says so. Commit or push only when asked or when working an issue.
+- **No `Co-Authored-By` or other Claude attribution** in commits or PRs.
+- Gaps found in InvokeDB (missing API or MCP features) become issues in `stevehetz/invokedb`,
+  not workarounds here when they're small to fix there.
+
+## InvokeDB access
+
+- `.env.local` (gitignored, never commit it or print it): `INVOKEDB_BASE`
+  (`https://api.invokedb.com`) and `INVOKEDB_API_KEY` (read-write, all tables). Only server-side
+  code and scripts use the key; it must never reach the browser.
+- Rows: `POST /api/v1/query`, `/count`, `/create`, `PUT /api/v1/update`, `POST /api/v1/delete`
+  (bearer key). See `~/dev/invokedb/AGENTS.md` ("Richer queries", "MCP server") and the per-table
+  API docs in the app.
+- Schema: the MCP server `POST https://api.invokedb.com/mcp` (JSON-RPC, same bearer key):
+  `create_table`, `add_columns` (string, number and date columns only), `list_tables`,
+  `describe_table`, `query_rows`, and the row tools. Relations are plain id columns.
+- The account is on a plan with caps (rows, API calls a month and per second). Batch writes, and
+  tell the owner if a cap gets in the way (an admin can make the account internal).
+
+## Secrets and safety
+
+- The repo is **public**: never commit keys, tokens or `.env*` files.
+- Read GitHub data with `gh` (public repo, the owner's login); no tokens in code.
+- An `ANTHROPIC_API_KEY` for the judges goes in `.env.local` too, when the judges are built.
