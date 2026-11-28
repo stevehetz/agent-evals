@@ -1,0 +1,140 @@
+import Link from 'next/link';
+import { connection } from 'next/server';
+import { Suspense } from 'react';
+import { BarChart, type Series } from '@/components/bar-chart';
+import { all_runs } from '@/lib/data';
+import { agent_color, day_label, duration, money, percent } from '@/lib/format';
+import { overview } from '@/lib/stats.mjs';
+
+const RANGES = [
+    { days: 7, label: '7 days' },
+    { days: 30, label: '30 days' },
+    { days: 90, label: '90 days' },
+    { days: 0, label: 'All' }
+];
+
+export default function OverviewPage({ searchParams }: PageProps<'/'>) {
+    return (
+        <>
+            <h1>Overview</h1>
+            <p className="sub">
+                The Claude agents that build{' '}
+                <a href="https://github.com/stevehetz/invokedb">InvokeDB</a>: every GitHub Actions
+                job that ran Claude, with its cost, turns and outcome. Days are UTC.
+            </p>
+            <Suspense fallback={<p className="empty">Loading runs…</p>}>
+                <Overview searchParams={searchParams} />
+            </Suspense>
+        </>
+    );
+}
+
+async function Overview({ searchParams }: { searchParams: PageProps<'/'>['searchParams'] }) {
+    await connection();
+    const params = await searchParams;
+    const days = RANGES.some(r => String(r.days) === params.days) ? Number(params.days) : 30;
+    const runs = await all_runs();
+    const o = overview(runs, { days });
+
+    const series: Series[] = o.agents.map(a => ({ key: a, label: a, color: agent_color(a) }));
+    const run_days = o.per_day.map(d => ({ day: d.day, label: day_label(d.day), values: d.runs }));
+    const cost_days = o.per_day.map(d => ({
+        day: d.day,
+        label: day_label(d.day),
+        values: { cost: d.cost }
+    }));
+
+    return (
+        <>
+            <div className="controls" aria-label="Time range">
+                <div className="seg">
+                    {RANGES.map(r => (
+                        <Link
+                            key={r.days}
+                            href={r.days === 30 ? '/' : `/?days=${r.days}`}
+                            aria-current={r.days === days ? 'true' : undefined}
+                        >
+                            {r.label}
+                        </Link>
+                    ))}
+                </div>
+            </div>
+
+            <div className="tiles">
+                <Tile label="Agent runs" value={o.totals.runs.toLocaleString('en-US')} />
+                <Tile label="Cost" value={money(o.totals.cost, 0)} />
+                <Tile label="Success rate" value={percent(o.totals.success_rate)} />
+                <Tile label="Median run" value={duration(o.totals.median_duration_ms)} />
+            </div>
+
+            {o.totals.runs === 0 ? (
+                <div className="card empty">No runs in this range.</div>
+            ) : (
+                <>
+                    <div className="grid-2">
+                        <section className="card">
+                            <h2>Runs per day, by agent</h2>
+                            <BarChart title="Runs per day, by agent" days={run_days} series={series} />
+                        </section>
+                        <section className="card">
+                            <h2>Cost per day</h2>
+                            <BarChart
+                                title="Cost per day in US dollars"
+                                days={cost_days}
+                                series={[{ key: 'cost', label: 'Cost', color: 'var(--series-1)' }]}
+                                unit="money"
+                            />
+                        </section>
+                    </div>
+
+                    <section className="card">
+                        <h2>By agent</h2>
+                        <div className="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Agent</th>
+                                        <th className="r">Runs</th>
+                                        <th className="r">Success</th>
+                                        <th className="r">Cost</th>
+                                        <th className="r">Avg cost</th>
+                                        <th className="r">Median turns</th>
+                                        <th className="r">Median run</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {o.per_agent.map(a => (
+                                        <tr key={a.agent}>
+                                            <td>
+                                                <span
+                                                    className="swatch"
+                                                    style={{ background: agent_color(a.agent) }}
+                                                />
+                                                <Link href={`/runs?agent=${a.agent}`}>{a.agent}</Link>
+                                            </td>
+                                            <td className="r num">{a.runs}</td>
+                                            <td className="r num">{percent(a.success_rate)}</td>
+                                            <td className="r num">{money(a.cost)}</td>
+                                            <td className="r num">{money(a.avg_cost)}</td>
+                                            <td className="r num">{a.median_turns ?? '–'}</td>
+                                            <td className="r num">{duration(a.median_duration_ms)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </>
+            )}
+        </>
+    );
+}
+
+function Tile({ label, value }: { label: string; value: string }) {
+    return (
+        <div className="tile">
+            <div className="tile-label">{label}</div>
+            <div className="tile-value num">{value}</div>
+        </div>
+    );
+}

@@ -25,6 +25,21 @@ with an LLM judge and shows how they're doing over time.
 
 Early. See [`docs/PLAN.md`](docs/PLAN.md) and the issues.
 
+## The app
+
+```sh
+npm install
+npm run dev        # http://localhost:3000
+```
+
+- **Overview:** agent runs, cost, success rate and median run time for 7, 30 or 90 days or all
+  time; runs and cost per day; a table by agent.
+- **Runs:** every agent job, newest first, filtered by agent, outcome or PR.
+- **A run:** its cost, turns, model and links, and its trace: the job's steps as a waterfall,
+  with Claude's step marked.
+
+It reads InvokeDB on the server only (the key is never sent to the browser).
+
 ## Setup
 
 Put `INVOKEDB_API_KEY` (a read-write key for all tables) in `.env.local`, then make the tables:
