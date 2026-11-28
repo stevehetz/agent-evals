@@ -1,0 +1,14 @@
+{
+    "name": "agent-evals",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Agent evaluation, tracing and observability, with the data in InvokeDB",
+    "engines": {
+        "node": ">=22"
+    },
+    "scripts": {
+        "setup:tables": "node scripts/setup-tables.mjs",
+        "collect": "node scripts/collect.mjs",
+        "test": "node --test \"test/*.test.mjs\""
+    }
+}

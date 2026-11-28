@@ -35,3 +35,16 @@ node scripts/setup-tables.mjs             # make missing tables and columns (nev
 ```
 
 The schema is `lib/schema.mjs`; the app imports it too.
+
+## Collecting
+
+```sh
+npm run collect -- --dry-run --limit 10   # read GitHub, build rows, write nothing
+npm run collect                           # first run backfills; later runs add only new data
+npm test                                  # unit tests (node:test, no dependencies)
+```
+
+The collector reads `stevehetz/invokedb` with `GITHUB_TOKEN` or your `gh` login: every agent
+job (a job whose `claude-code-action` step ran) of the agent workflows becomes a `runs` row with
+its `spans` (the job, its steps, the Claude step as `llm`), and every `agent-pr` PR a
+`work_items` row with its time-to-signal timestamps.

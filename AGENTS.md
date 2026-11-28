@@ -10,7 +10,26 @@ dashboard. The data lives in **InvokeDB** (https://invokedb.com, the owner's own
 `stevehetz/invokedb`, checked out at `~/dev/invokedb`) in the owner's personal account. The first
 agent measured is InvokeDB's own GitHub Actions agent pipeline (`implement.yml`, `revise.yml`,
 `repair.yml`, `resolve.yml`, `review.yml`, `security-fix.yml`, `deps-update.yml` in
-`stevehetz/invokedb`). Status: the tables exist (#1); nothing else is built yet.
+`stevehetz/invokedb`). Status: the tables exist (#1) and the collector fills them (#2); the app
+is next.
+
+## Code
+
+- Plain ESM (`.mjs`), Node 22, no dependencies so far. `lib/` is shared by the scripts and,
+  later, the app: `parse.mjs` and `signal.mjs` are pure (a job and its log → `runs`/`spans`; a
+  PR → a `work_items` row) and have unit tests in `test/` (`npm test`, `node:test`); new pure
+  logic gets tests too. `github.mjs` and `invokedb.mjs` are thin clients, `collect.mjs` the
+  orchestration.
+- **Dates read back from InvokeDB** are `YYYY-MM-DD hh:mm:SS A` in UTC, to the minute (the
+  seconds are lost on the way out; stevehetz/invokedb#356). Always parse them with
+  `parse_db_date` (`lib/dates.mjs`), never `Date.parse`, which reads them as local time.
+  Durations are stored as their own `duration_ms` columns for that reason.
+- The collector is idempotent: a workflow run already in `runs` is skipped (after the backfill
+  it only lists runs from 2 days before the newest one), spans are written before their run,
+  and a work item (keyed by PR) is only updated when a field changed; merged-and-E2E'd or
+  closed ones aren't looked at again.
+- The agent runs: one per job whose `claude-code-action` step ran. A job's log names its PR,
+  issue or branch in `PR:`/`ISSUE:`/`BRANCH:` env lines; the rest comes from the PRs' links.
 
 ## Schema
 
