@@ -1,5 +1,7 @@
 import { parse_db_date } from './dates.mjs';
 
+export { duration, short_duration } from './durations.mjs';
+
 export function repo_url(repo: string): string {
     return `https://github.com/${repo}`;
 }
@@ -36,29 +38,6 @@ export function money(n: number | null | undefined, digits = 2): string {
 export function percent(n: number | null | undefined): string {
     if (n === null || n === undefined || !Number.isFinite(n)) return '–';
     return `${Math.round(n * 100)}%`;
-}
-
-export function duration(ms: number | null | undefined): string {
-    if (ms === null || ms === undefined || !Number.isFinite(ms)) return '–';
-    if (ms < 1000) return `${Math.round(ms)} ms`;
-    const s = Math.round(ms / 1000);
-    if (s < 60) return `${s} s`;
-    const m = Math.floor(s / 60);
-    if (m < 60) return `${m} min ${s % 60} s`;
-    return `${Math.floor(m / 60)} h ${m % 60} min`;
-}
-
-/** A short duration for axes and tight cells: '45s', '12m', '1.5h', '2d'. */
-export function short_duration(ms: number | null | undefined): string {
-    if (ms === null || ms === undefined || !Number.isFinite(ms)) return '–';
-    const s = ms / 1000;
-    if (s < 60) return `${Math.round(s)}s`;
-    const m = s / 60;
-    if (m < 60) return `${Math.round(m)}m`;
-    const h = m / 60;
-    if (h < 24) return `${h < 10 ? Math.round(h * 10) / 10 : Math.round(h)}h`;
-    const d = h / 24;
-    return `${d < 10 ? Math.round(d * 10) / 10 : Math.round(d)}d`;
 }
 
 const DATE_TIME = new Intl.DateTimeFormat('en-US', {

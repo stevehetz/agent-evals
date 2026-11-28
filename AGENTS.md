@@ -26,10 +26,12 @@ projects (#11) and time to signal (#4) are built.
 ## Code
 
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
-  `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs` and `projects.mjs` are pure (a
+  `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `projects.mjs` and
+  `durations.mjs` are pure (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
   trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
-  and the slowest items; a `projects` row → checked settings) and have unit tests in
+  and the slowest items; a `projects` row → checked settings; milliseconds → '1 h 5 min' or
+  '1.5h', re-exported by `format.ts`) and have unit tests in
   `test/` (`npm test`, `node:test`); new pure logic gets tests too. `github.mjs` and
   `invokedb.mjs` are thin clients, `collect.mjs` the orchestration.
 - **The app** is Next.js 16 (App Router, TypeScript) with **Cache Components** on: read
