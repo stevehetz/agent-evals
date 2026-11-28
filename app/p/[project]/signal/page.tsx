@@ -301,12 +301,25 @@ function Escapes({ items, days, repo }: { items: WorkItem[]; days: number; repo:
                     value={percent(e.rate)}
                     note={`${e.escaped} of ${e.decided} decided`}
                 />
-                <Tile label="Not decided yet" value={String(e.pending)} note="merged under 7 days ago" />
+                <Tile
+                    label="Not decided yet"
+                    value={String(e.pending)}
+                    note={
+                        e.uncollected
+                            ? `${e.waiting} merged under 7 days ago, ${e.uncollected} not collected yet`
+                            : 'merged under 7 days ago'
+                    }
+                />
             </div>
             {e.decided === 0 ? (
                 <p className="empty">
                     No merged item in this range is decided yet
-                    {e.merged === 0 ? '' : ': they merged less than 7 days ago'}.
+                    {e.merged === 0
+                        ? ''
+                        : e.uncollected
+                          ? ': the collector hasn’t decided the ones past their 7 days yet'
+                          : ': they merged less than 7 days ago'}
+                    .
                 </p>
             ) : (
                 <>

@@ -87,7 +87,8 @@ A merged agent PR **escaped** if, within 7 days of its merge (rules in `lib/esca
 
 - a follow-up PR merged that changes at least one of the same files (lockfiles, `docs/` and
   `*.md` don't count) and closes an issue labelled `bug` (`fix`), is a repair PR (a
-  `claude/fix-*` branch, or a `repair` agent run with that PR: `repair`), or is a
+  `claude/fix-*` branch, or a PR a `repair` agent run opened; a repair of a PR's own CI
+  before its merge doesn't count: `repair`), or is a
   `security/codeql-*` PR (`security`);
 - a PR titled `Revert "…"` naming it merged (`revert`);
 - its issue was reopened (`reopened`).

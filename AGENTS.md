@@ -25,7 +25,8 @@ projects (#11), time to signal (#4) and escaped defects (#15) are built.
 - **Escaped defects** (#15, `lib/escapes.mjs`, the one place for the rules): a merged agent PR
   escaped if, within 7 days of its merge, a follow-up PR merged that shares a file with it
   (lockfiles, `docs/` and `*.md` don't count) and closes a `bug` issue (`fix`), is a repair PR
-  (`claude/fix-*`, or a `repair` run with that PR: `repair`) or a `security/codeql-*` PR
+  (`claude/fix-*`, or a PR a `repair` run opened, i.e. the run started before it; a repair of
+  a PR's own CI before its merge doesn't count: `repair`) or a `security/codeql-*` PR
   (`security`); or a `Revert "…"` PR naming it merged (`revert`); or its issue was reopened
   (`reopened`). Dependabot and `deps/*` PRs never count, nor follow-ups to a PR that changed
   only uncounted files. `work_items.escaped` is null until the 7 days have passed, then 1 (with

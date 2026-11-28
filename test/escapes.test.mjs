@@ -116,8 +116,11 @@ test('undecided (all null) until 7 days have passed, even with an escape found',
 
 test('repair and security PRs count; a plain PR does not', () => {
     assert.equal(fix_kind({ number: 1, head: 'claude/fix-ci-123' }), 'repair');
-    assert.equal(fix_kind({ number: 2, head: '2-x' }, [{ agent: 'repair', pr: 2 }]), 'repair');
-    assert.equal(fix_kind({ number: 2, head: '2-x' }, [{ agent: 'revise', pr: 2 }]), null);
+    // A PR a repair run opened (the run started before the PR)
+    const pr2 = { number: 2, head: '2-x', created_at: day(1) };
+    const before = day(1 - 1 / 144);
+    assert.equal(fix_kind(pr2, [{ agent: 'repair', pr: 2, started_at: before }]), 'repair');
+    assert.equal(fix_kind(pr2, [{ agent: 'revise', pr: 2, started_at: before }]), null);
     assert.equal(fix_kind({ number: 3, head: 'security/codeql-77' }), 'security');
     assert.equal(fix_kind({ number: 4, head: '4-feature', closing_labels: ['enhancement'] }), null);
 
@@ -127,6 +130,25 @@ test('repair and security PRs count; a plain PR does not', () => {
     });
     assert.equal(out.escape_kind, 'repair');
     assert.equal(out.escaped_by, 102);
+});
+
+test("a later PR's own pre-merge CI repair doesn't make it a follow-up fix", () => {
+    // A feature PR sharing a file, opened on day 1, whose CI a repair run fixed before its merge
+    const feature = {
+        number: 104,
+        title: 'Add a feature',
+        head: '104-feature',
+        created_at: day(1),
+        merged_at: day(3),
+        closing_labels: ['enhancement']
+    };
+    const runs = [{ agent: 'repair', pr: 104, started_at: day(2) }];
+    assert.equal(fix_kind(feature, runs), null);
+    const out = run({ prs: [PR, feature], files_of: { 104: ['app/export.ts'] }, runs });
+    assert.equal(out.escaped, 0);
+    assert.deepEqual(fix_candidates(PR, [PR, feature], runs), []);
+    // Without the PR's opening time to compare with, a repair run doesn't count either
+    assert.equal(fix_kind({ ...feature, created_at: undefined }, runs), null);
 });
 
 test('Dependabot and deps/* PRs are never follow-up fixes', () => {
@@ -237,6 +259,8 @@ test('escape_rate: escaped / decided merged items, per day, and the escapes', ()
     assert.equal(r.decided, 4);
     assert.equal(r.escaped, 2);
     assert.equal(r.pending, 1);
+    assert.equal(r.waiting, 1);
+    assert.equal(r.uncollected, 0);
     assert.equal(r.rate, 0.5);
     assert.equal(r.size, 'day');
     assert.deepEqual(r.buckets[0], { start: '2026-11-18', decided: 2, escaped: 1, rate: 0.5 });
@@ -252,4 +276,13 @@ test('escape_rate: escaped / decided merged items, per day, and the escapes', ()
     assert.equal(all.decided, 5);
     assert.equal(all.size, 'week');
     assert.equal(escape_rate([], { days: 7, now }).rate, null);
+
+    // Past its 7 days but not collected yet (before the backfill): not "merged under 7 days ago"
+    const old = escape_rate([{ pr: 8, merged_at: '2026-11-01T11:00:00Z', escaped: null }], {
+        days: 0,
+        now
+    });
+    assert.equal(old.pending, 1);
+    assert.equal(old.waiting, 0);
+    assert.equal(old.uncollected, 1);
 });
