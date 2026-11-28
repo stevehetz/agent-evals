@@ -49,8 +49,6 @@ async function Runs({ params, searchParams }: Props) {
 
     return (
         <>
-            <h1>Runs</h1>
-            <p className="sub">Every agent job of {p.name}, newest first. Times are UTC.</p>
             <form className="controls" action={base}>
                 <select name="agent" defaultValue={filters.agent || ''} aria-label="Agent">
                     <option value="">All agents</option>
@@ -77,6 +75,7 @@ async function Runs({ params, searchParams }: Props) {
                 />
                 <button type="submit">Filter</button>
                 {filtered && <Link href={base}>Clear</Link>}
+                <span className="sub-inline">Every agent job, newest first. Times are UTC.</span>
             </form>
 
             <section className="card">

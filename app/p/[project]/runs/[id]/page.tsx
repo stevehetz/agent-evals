@@ -35,9 +35,9 @@ async function Run({ params }: { params: Props['params'] }) {
     return (
         <>
             <p className="sub">
-                <Link href={project_path(p.project, '/runs')}>← {p.name} runs</Link>
+                <Link href={project_path(p.project, '/runs')}>← All runs</Link>
             </p>
-            <h1>
+            <h1 className="page-title">
                 <span
                     className="swatch"
                     style={{ background: agent_color(run.agent, p.agent_workflows) }}
