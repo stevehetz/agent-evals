@@ -6,7 +6,7 @@ _Started 2026-11-28._
 
 A public portfolio piece: agent evaluation, tracing and observability, with InvokeDB as the
 store and a Next.js app on top. It starts by measuring the agent pipeline of
-[stevehetz/invokedb](https://github.com/stevehetz/invokedb) and can take other agents later
+[stevehetzl/invokedb](https://github.com/stevehetzl/invokedb) and can take other agents later
 (through a small tracing SDK).
 
 ## Where the data comes from (first source: the InvokeDB pipeline)
