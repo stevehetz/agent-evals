@@ -5,8 +5,15 @@ import {
     composer_height,
     conversation_turns,
     conversation_when,
+    history_entries,
+    history_step,
     parse_conversation_list,
+    parse_slash,
+    remember,
+    slash_menu,
+    SLASH_COMMANDS,
     take_queued,
+    turn_parts,
     unqueue
 } from '../lib/agent-chat.mjs';
 
@@ -110,4 +117,130 @@ test('conversation_when: recent ones by how long ago, older ones by day and time
     assert.equal(conversation_when('2026-11-29T09:00:00.000Z', now), '3 h ago');
     assert.equal(conversation_when('2026-11-27T14:05:00.000Z', now, 'UTC'), 'Nov 27, 14:05');
     assert.equal(conversation_when('not a date', now), '');
+});
+
+test('apply_event keeps the steps and the text in the order they streamed (#84)', () => {
+    let t = empty;
+    for (const e of [
+        { type: 'text', delta: 'Let me ' },
+        { type: 'text', delta: 'look.' },
+        { type: 'tool', name: 'Read', detail: 'agent-console/AGENTS.md' },
+        { type: 'tool', name: 'Grep', detail: '"agent-button"' },
+        { type: 'text', delta: 'Found it.' },
+        { type: 'denied', name: 'Bash' },
+        { type: 'result', text: 'Found it.' }
+    ]) {
+        t = apply_event(t, e);
+    }
+    assert.deepEqual(t.parts, [
+        { kind: 'text', text: 'Let me look.' },
+        { kind: 'step', text: 'Read agent-console/AGENTS.md' },
+        { kind: 'step', text: 'Grep "agent-button"' },
+        { kind: 'text', text: 'Found it.' },
+        { kind: 'step', text: 'Bash: not allowed' }
+    ]);
+    // A result's text shows only when none streamed
+    const read = apply_event(empty, { type: 'tool', name: 'Read', detail: '' });
+    assert.deepEqual(apply_event(read, { type: 'result', text: 'Done' }).parts, [
+        { kind: 'step', text: 'Read' },
+        { kind: 'text', text: 'Done' }
+    ]);
+});
+
+test('turn_parts: streamed parts in order; a stored turn its steps, then its text', () => {
+    const streamed = {
+        ...empty,
+        parts: [
+            { kind: 'text', text: 'Hi' },
+            { kind: 'step', text: 'Read a' },
+            { kind: 'text', text: 'x```issue-drafts\n[]```' }
+        ]
+    };
+    assert.deepEqual(
+        turn_parts(streamed, s => s.replace(/```issue-drafts[\s\S]*/, '')),
+        [
+            { kind: 'text', text: 'Hi' },
+            { kind: 'step', text: 'Read a' },
+            { kind: 'text', text: 'x' }
+        ]
+    );
+    const stored = { ...empty, text: 'Answer', tools: ['Read a', 'Grep b'], done: true };
+    assert.deepEqual(turn_parts(stored), [
+        { kind: 'step', text: 'Read a' },
+        { kind: 'step', text: 'Grep b' },
+        { kind: 'text', text: 'Answer' }
+    ]);
+    // A text left empty (only the draft block) isn't shown
+    assert.deepEqual(
+        turn_parts({ ...empty, text: 'drafts' }, () => ''),
+        []
+    );
+});
+
+test('remember keeps sent messages newest first, once each, up to a limit', () => {
+    assert.deepEqual(remember([], ' hi '), ['hi']);
+    assert.deepEqual(remember(['b', 'a'], 'a'), ['a', 'b']);
+    assert.deepEqual(remember(['a'], '  '), ['a']);
+    assert.deepEqual(remember(['c', 'b', 'a'], 'd', 3), ['d', 'c', 'b']);
+});
+
+test('history_entries: this conversation newest first, then the older ones, each once', () => {
+    const turns = [
+        { role: 'you', text: 'first' },
+        { role: 'claude', text: 'ok' },
+        { role: 'you', text: 'second' }
+    ];
+    assert.deepEqual(history_entries(turns, ['second', 'older', 'first', 'oldest']), [
+        'second',
+        'first',
+        'older',
+        'oldest'
+    ]);
+    assert.deepEqual(history_entries([], []), []);
+});
+
+test('history_step: ↑ in an empty box walks back, ↓ forward, then back to an empty box', () => {
+    const h = ['newest', 'older', 'oldest'];
+    let s = history_step(h, -1, 'ArrowUp', '');
+    assert.deepEqual(s, { index: 0, text: 'newest' });
+    s = history_step(h, s.index, 'ArrowUp', s.text);
+    assert.deepEqual(s, { index: 1, text: 'older' });
+    s = history_step(h, s.index, 'ArrowUp', s.text);
+    assert.deepEqual(s, { index: 2, text: 'oldest' });
+    // At the oldest it stays
+    assert.deepEqual(history_step(h, 2, 'ArrowUp', 'oldest'), { index: 2, text: 'oldest' });
+    assert.deepEqual(history_step(h, 2, 'ArrowDown', 'oldest'), { index: 1, text: 'older' });
+    assert.deepEqual(history_step(h, 0, 'ArrowDown', 'newest'), { index: -1, text: '' });
+    // The box's own keys: text the owner typed (or changed), ↓ when not browsing, no history
+    assert.equal(history_step(h, -1, 'ArrowUp', 'typing'), null);
+    assert.equal(history_step(h, 1, 'ArrowUp', 'older, edited'), null);
+    assert.equal(history_step(h, -1, 'ArrowDown', ''), null);
+    assert.equal(history_step([], -1, 'ArrowUp', ''), null);
+    assert.equal(history_step(h, -1, 'Enter', ''), null);
+});
+
+test('slash commands: / lists them, a known one runs, another /word is unknown', () => {
+    assert.deepEqual(
+        slash_menu('/').map(c => c.name),
+        SLASH_COMMANDS.map(c => c.name)
+    );
+    assert.deepEqual(
+        slash_menu('/re').map(c => c.name),
+        ['resume']
+    );
+    assert.deepEqual(
+        slash_menu('/N').map(c => c.name),
+        ['new']
+    );
+    assert.deepEqual(slash_menu('/x'), []);
+    assert.deepEqual(slash_menu('/new please'), []);
+    assert.deepEqual(slash_menu('hello'), []);
+    assert.deepEqual(parse_slash('/new'), { command: 'new' });
+    assert.deepEqual(parse_slash(' /Resume '), { command: 'resume' });
+    assert.deepEqual(parse_slash('/clear'), { command: 'clear' });
+    assert.deepEqual(parse_slash('/help'), { unknown: 'help' });
+    // A message that starts with a path, or has words after the command, is a message
+    assert.equal(parse_slash('/etc/hosts is wrong'), null);
+    assert.equal(parse_slash('/new thing'), null);
+    assert.equal(parse_slash('new'), null);
 });
