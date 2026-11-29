@@ -95,7 +95,8 @@ stricter or looser. Rules in `lib/judges.mjs`; the page is `/evals/<project>/eva
   if at all.
 - **Sign in with GitHub** (#38): owner only (`OWNER_LOGIN`), an encrypted session cookie with
   the owner's token, so later writes (first: toggling the `agent` label from Work) can act as
-  them. Everyone else keeps the read-only view. Nothing writes yet.
+  them. Everyone else keeps the read-only view. The first write is the Agent panel's
+  **Create** (#45): it files Claude's draft issues with the owner's token.
 - A collector (a script, then a scheduled GitHub Action in this repo) pulls new runs since the
   last one, idempotent on `run_id`.
 - Later: a tracing SDK (`POST /api/traces`) for other agents; an InvokeDB webhook on
