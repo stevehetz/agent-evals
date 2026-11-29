@@ -79,24 +79,30 @@ test('Ready to merge: review-ok and CI passed (or unknown); CI still running is 
     assert.equal(s.detail, 'CI running');
 });
 
-test('Waiting on owner: hold, needs-owner or agent-stuck, saying which', () => {
-    for (const l of ['hold', 'needs-owner', 'agent-stuck']) {
+test('Waiting on owner: hold, needs-owner or agent-stuck, saying which in words', () => {
+    const words = { hold: 'held', 'needs-owner': 'needs your review', 'agent-stuck': 'agent stuck' };
+    for (const [l, w] of Object.entries(words)) {
         const s = pipeline_stage(pr(['agent-pr', l]));
         assert.equal(s.key, 'owner');
-        assert.equal(s.detail, l);
+        assert.equal(s.detail, w);
     }
-    // on an issue, or on its open PR
-    assert.equal(pipeline_stage(issue(['agent', 'agent-stuck'])).detail, 'agent-stuck');
+    // on an issue, or on its open PR, which is named so it doesn't read as the issue's label
+    assert.equal(pipeline_stage(issue(['agent', 'agent-stuck'])).detail, 'agent stuck');
     assert.equal(
-        pipeline_stage(issue(['agent']), { pr: { number: 4, state: 'open', labels: ['hold'] } }).detail,
-        'hold'
+        pipeline_stage(issue(['agent']), { pr: { number: 64, state: 'open', labels: ['hold'] } }).detail,
+        'PR #64 held'
+    );
+    // a merged PR's labels don't hold the issue
+    assert.notEqual(
+        pipeline_stage(issue(['agent']), { pr: { number: 64, state: 'merged', labels: ['hold'] } }).key,
+        'owner'
     );
 });
 
 test('a PR with both hold and review-ok waits on the owner', () => {
     const s = pipeline_stage(pr(['agent-pr', 'review-ok', 'hold']), { ci: 'success' });
     assert.equal(s.key, 'owner');
-    assert.equal(s.detail, 'hold');
+    assert.equal(s.detail, 'held');
     assert.equal(s.label, 'Waiting on owner');
 });
 
