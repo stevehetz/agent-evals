@@ -848,7 +848,7 @@ button.term:focus-visible {
     width: 16%;
 }
 .work-table .c-labels {
-    width: 26%;
+    width: 20%;
 }
 .work-table .c-pr {
     width: 112px;
@@ -901,6 +901,46 @@ button.term:focus-visible {
 }
 .work-pr {
     white-space: nowrap;
+}
+/* (#50) The pipeline stage: a badge, linked to its run while one is going */
+.work-table .c-stage {
+    width: 168px;
+}
+.tone-running .dot {
+    background: var(--accent);
+}
+a.label {
+    text-decoration: none;
+}
+a.label:hover {
+    border-color: var(--accent);
+}
+.stage-detail {
+    color: var(--ink-2);
+}
+.running-now {
+    margin-bottom: 16px;
+}
+.running-now h2 {
+    margin: 0 0 8px;
+}
+.running-now ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+}
+.running-now li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    font-size: 14px;
+}
+.live-note {
+    margin: -6px 0 16px;
+    font-size: 13px;
 }
 /* Labels and PR under the title, only at phone width */
 .work-sub {
