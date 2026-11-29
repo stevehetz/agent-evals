@@ -7,7 +7,7 @@
 //   BRIDGE_OWNER=<tailscale login> node bridge/server.mjs
 
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import {
@@ -33,6 +33,9 @@ if (!s.owner) {
 }
 const SYSTEM_PROMPT = readFileSync(fileURLToPath(new URL('./planner-prompt.md', import.meta.url)), 'utf8');
 const CLAUDE = process.env.BRIDGE_CLAUDE || 'claude';
+// Every turn runs in this empty folder (#63): the same one each time, so --resume finds the
+// session, and nothing in it to read; the repos are reached by absolute path
+mkdirSync(s.workdir, { recursive: true });
 
 let busy = false;
 
@@ -77,12 +80,9 @@ const server = http.createServer(async (req, res) => {
 
     let plan;
     try {
-        plan = plan_request(JSON.parse(await read_body(req)), s);
+        plan = plan_request(JSON.parse(await read_body(req)));
     } catch (e) {
         return send_json(res, 400, { error: e.message }, cors);
-    }
-    if (!existsSync(plan.cwd)) {
-        return send_json(res, 400, { error: `no checkout of ${plan.repo} on this Mac` }, cors);
     }
     if (busy) return send_json(res, 429, { error: 'busy with another plan; try again shortly' }, cors);
     busy = true;
@@ -95,7 +95,7 @@ const server = http.createServer(async (req, res) => {
     });
     const started = Date.now();
     const child = spawn(CLAUDE, claude_args(plan, s, SYSTEM_PROMPT), {
-        cwd: plan.cwd,
+        cwd: s.workdir,
         stdio: ['pipe', 'pipe', 'pipe'],
         env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: 'bridge' }
     });
@@ -140,7 +140,7 @@ const server = http.createServer(async (req, res) => {
             buffer = buffer.slice(nl + 1);
             for (const event of stream_events(line)) {
                 if (event.type === 'result') {
-                    write({ type: 'drafts', drafts: extract_drafts(event.text) });
+                    write({ type: 'drafts', drafts: extract_drafts(event.text, s.repos.keys()) });
                 }
                 write(event);
             }
@@ -159,7 +159,7 @@ const server = http.createServer(async (req, res) => {
             write({ type: 'error', message: `claude exited with ${code ?? signal}`, detail: stderr });
         }
         console.log(
-            `${new Date().toISOString()} plan ${plan.repo} ${plan.session_id ? 'resume' : 'new'}: exit ${code ?? signal} in ${Math.round((Date.now() - started) / 1000)} s`
+            `${new Date().toISOString()} plan ${plan.session_id ? 'resume' : 'new'}: exit ${code ?? signal} in ${Math.round((Date.now() - started) / 1000)} s`
         );
         clearTimeout(kill_timer);
         finish();
@@ -168,5 +168,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(s.port, '127.0.0.1', () => {
-    console.log(`bridge on http://127.0.0.1:${s.port} for ${s.owner}; repos: ${[...s.repos.keys()].join(', ')}`);
+    console.log(`bridge on http://127.0.0.1:${s.port} for ${s.owner} in ${s.workdir}; repos: ${[...s.repos.keys()].join(', ')}`);
 });

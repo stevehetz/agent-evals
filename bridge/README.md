@@ -1,6 +1,6 @@
-# The bridge (Plan with Claude)
+# The bridge (the Agent panel)
 
-The console's **Plan with Claude** panel (#44) talks to Claude Code on the owner's Mac mini,
+The console's **Agent** panel on Work (#44, #63) talks to Claude Code on the owner's Mac mini,
 through this small service, so planning runs on the owner's Claude subscription. A hosted app
 can't sign in with a claude.ai account; Claude Code on the owner's own machine can.
 
@@ -12,14 +12,21 @@ browser (on the tailnet) ──HTTPS──▶ tailscale serve :8443 ──▶ 12
   serve` (tailnet only, not Funnel) gives it an HTTPS address and adds the
   `Tailscale-User-Login` header, which must equal `BRIDGE_OWNER`. Browser requests must also
   come from an allowed origin (`https://console.stevehetzel.com`, `http://localhost:3000`).
-- **Claude can only read.** Each turn runs `claude -p` in the repo's checkout with the tools
-  Read, Grep, Glob and Bash, `--permission-mode dontAsk` (anything not allowed is denied, never
-  asked), no user/project settings and no MCP servers. Read, Grep and Glob are allowed only in
-  that checkout (`./**`): files elsewhere on the Mac mini (`~/.ssh`, other projects) are denied
-  to the file tools and to shell reads. Bash runs only `gh issue list/view` and
-  the read-only commands Claude Code allows by itself; writes (`touch`, redirects to files) are
-  denied. Files that may hold secrets (`.env*`, `*.pem`, `*.key`, `config/`, `secrets/`,
-  `.git/`) are denied to Read and to shell reads alike. Checked by hand on 2026-11-29.
+- **No repo to pick (#63).** The owner says what they want; Claude works out which of the
+  bridge's repos (`BRIDGE_REPOS`, listed in its prompt with their checkouts) it's about, and
+  each draft names its repo (one outside the list comes back as null).
+- **Claude can only read.** Each turn runs `claude -p` in an empty folder (`BRIDGE_WORKDIR`,
+  default `~/.console-bridge/workspace`, the same every turn so `--resume` finds the session)
+  with the tools Read, Grep, Glob and Bash, `--permission-mode dontAsk` (anything not allowed
+  is denied, never asked), no user/project settings and no MCP servers. Read, Grep and Glob are
+  allowed only under the repos' checkouts, by absolute path (`Read(//Users/…/invokedb/**)`):
+  files elsewhere on the Mac mini (`~/.ssh`, `~/.claude.json`, other projects) are denied to the
+  file tools and to shell reads. Bash runs only `gh issue list/view`, each on its own (`cd …
+  &&` chains are refused); writes (`touch`, redirects) are denied. Files that may hold secrets
+  (`.env*`, `*.pem`, `*.key`, `config/`, `secrets/`, `.git/`) are denied by **absolute** rules
+  (`Read(//**/.env*)`): relative `**/.env*` rules only match under the working folder, and with
+  them a turn from the work folder could read a repo's `.env.local`. Checked by hand with real
+  `claude -p` on 2026-11-29.
 - **It drafts; the owner files.** Claude ends a reply with an `issue-drafts` block (see
   `planner-prompt.md`); the console shows the drafts and files them with the owner's GitHub
   sign-in (#45). Claude never writes to GitHub.
@@ -29,7 +36,7 @@ browser (on the tailnet) ──HTTPS──▶ tailscale serve :8443 ──▶ 12
 ## API
 
 - `GET /health` → `{ ok, busy, repos }`
-- `POST /plan` with `{ "repo": "owner/name", "prompt": "...", "session_id"?: "<uuid>" }` →
+- `POST /plan` with `{ "prompt": "...", "session_id"?: "<uuid>" }` (a `repo` is ignored) →
   server-sent events: `session` (the id to send next turn), `text` (`delta`), `tool` (`name`,
   `detail`), `denied`, `drafts` (`drafts: [{ repo, title, labels, body }]`), `result`
   (`session_id`, `text`, `is_error`, `cost_usd`: what the same tokens would cost on the API;

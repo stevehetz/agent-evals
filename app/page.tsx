@@ -15,6 +15,7 @@ import {
     work_groups,
     work_view
 } from '@/lib/boards.mjs';
+import { AgentPanel } from '@/components/agent-panel';
 import { board_items, projects, type BoardItem } from '@/lib/data';
 import { parse_db_date } from '@/lib/dates.mjs';
 import { live_pipeline, type LivePipeline, type LiveRun } from '@/lib/github-live';
@@ -25,6 +26,8 @@ import {
     STAGE_BY_AGENT,
     STAGES
 } from '@/lib/pipeline-stage.mjs';
+import { bridge_url } from '@/lib/plan-stream.mjs';
+import { session, sign_in_config } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Work · agent-console' };
 
@@ -104,6 +107,17 @@ async function Work({ searchParams }: Pick<Props, 'searchParams'>) {
     );
 }
 
+/**
+ * The Agent button and panel (#63): only for the signed-in owner, and only when the bridge's
+ * address is set. The browser talks to the bridge on the Mac mini; this server never does.
+ */
+async function Agent() {
+    await connection();
+    if (!sign_in_config() || !(await session())) return null;
+    const url = bridge_url(process.env.NEXT_PUBLIC_BRIDGE_URL);
+    return url ? <AgentPanel bridge={url} /> : null;
+}
+
 async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
     let rows: BoardItem[];
     try {
@@ -133,8 +147,8 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
 
     return (
         <>
-            <nav className="controls" aria-label="Boards">
-                <div className="seg wrap">
+            <div className="controls">
+                <nav className="seg wrap" aria-label="Boards">
                     <Link
                         href={work_href(null, done_all)}
                         aria-current={board === null ? 'true' : undefined}
@@ -150,8 +164,11 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
                             {b.title}
                         </Link>
                     ))}
-                </div>
-            </nav>
+                </nav>
+                <Suspense fallback={null}>
+                    <Agent />
+                </Suspense>
+            </div>
             {!live.enabled && (
                 <p className="live-note muted">
                     Live runs are off (no GITHUB_READ_TOKEN): the stages come from the labels,

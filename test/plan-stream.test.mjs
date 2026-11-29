@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bridge_url, plan_repos, sse_parser, visible_text } from '../lib/plan-stream.mjs';
+import { bridge_url, sse_parser, visible_text } from '../lib/plan-stream.mjs';
 
 test('sse_parser returns whole events across chunk boundaries', () => {
     const p = sse_parser();
@@ -13,22 +13,6 @@ test('sse_parser returns whole events across chunk boundaries', () => {
     assert.deepEqual(p.feed('data: not json\r\n\r\ndata: {"x":1}\n\ndata: {"type":"denied","name":"Bash"}\r\n\r\n'), [
         { type: 'denied', name: 'Bash' }
     ]);
-});
-
-test('plan_repos: the repos the bridge has, distinct, the console first', () => {
-    const rows = [
-        { repo: 'stevehetzl/invokedb' },
-        { repo: 'stevehetzl/agent-console' },
-        { repo: null },
-        { repo: 'stevehetzl/agent-pipeline' },
-        { repo: 'stevehetzl/invokedb' }
-    ];
-    assert.deepEqual(plan_repos(rows), [
-        'stevehetzl/agent-console',
-        'stevehetzl/agent-pipeline',
-        'stevehetzl/invokedb'
-    ]);
-    assert.deepEqual(plan_repos([]), []);
 });
 
 test('visible_text hides the draft block, even one still streaming', () => {
