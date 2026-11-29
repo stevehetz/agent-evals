@@ -69,7 +69,7 @@ npm run dev        # http://localhost:3000
   by week, the failed judgments with the judge's reasoning, and how often each judge agrees with
   hand labels, which keep the judges honest.
 
-- **How to read this** (`/about`, linked from the header): what agent-console is, where the data
+- **About** (`/about`, linked from the header): what agent-console is, where the data
   comes from, how a project is added, and a glossary of every term. Each project page opens
   with one line on what it answers, and terms with a dotted underline show their definition on
   hover, focus or tap. The definitions live in one place, `lib/glossary.ts`.
