@@ -1,10 +1,15 @@
 import { connection } from 'next/server';
 import { Suspense } from 'react';
+import { AccountMenu } from '@/components/account-menu';
+import { AgentPanel } from '@/components/agent-panel';
+import { bridge_url } from '@/lib/plan-stream.mjs';
 import { session, sign_in_config } from '@/lib/session';
 
 /**
- * The header's sign-in (#38): "Sign in" for everyone, the login and "Sign out" for the owner.
- * Nothing at all when sign-in isn't set up. Only the login is rendered, never the token.
+ * The header's right side (#38, #71): "Sign in" for everyone; for the owner, the Agent button
+ * (#63, when the bridge's address is set) and the login as a menu holding Sign out. Nothing at
+ * all when sign-in isn't set up. Only the login is rendered, never the token. The browser talks
+ * to the bridge on the Mac mini; this server never does.
  */
 export function Account() {
     return (
@@ -26,12 +31,11 @@ async function CurrentAccount() {
             </a>
         );
     }
+    const bridge = bridge_url(process.env.NEXT_PUBLIC_BRIDGE_URL);
     return (
-        <form className="account" method="post" action="/auth/logout">
-            <span className="account-login">{who.login}</span>
-            <button type="submit" className="link-button">
-                Sign out
-            </button>
-        </form>
+        <div className="account">
+            {bridge && <AgentPanel bridge={bridge} />}
+            <AccountMenu login={who.login} />
+        </div>
     );
 }
