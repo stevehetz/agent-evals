@@ -9,12 +9,12 @@ agent-console (called agent-evals until 2026-11-29; the GitHub URLs redirect): t
 the agents that run on [agent-pipeline](https://github.com/stevehetzl/agent-pipeline): the
 work on every board (Work), and agent evaluation, tracing, LLM-as-a-judge, time to signal and
 an observability dashboard. Its own project slug is `agent-console` (`/p/agent-evals/*`
-redirects). Names that stay `agent-evals` belong to other services: the old
+and `/evals/agent-evals/*` redirect). Names that stay `agent-evals` belong to other services: the old
 `agent-evals-app.vercel.app` domain (still attached), the read-only key `agent-evals-vercel`,
 and the Anthropic Console workspace. The data lives in **InvokeDB** (https://invokedb.com, the owner's own product, repo
 `stevehetzl/invokedb`, checked out at `~/dev/invokedb`) in the owner's personal account.
 
-**Projects** (#11): each project is a GitHub repo whose agents are Claude Code in GitHub Actions
+**Projects** (#11, shown under Evals since #49): each project is a GitHub repo whose agents are Claude Code in GitHub Actions
 (a row of the `projects` table: slug, repo, which workflows are agents, the agent PR label, and
 the CI/deploy/E2E workflows for time to signal). The first is `invokedb`, InvokeDB's own agent
 pipeline. Every row of `runs`, `work_items`, `eval_cases` and `eval_results` carries its
@@ -88,19 +88,26 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `session()` itself, never trust the header. The owner's OAuth App has the callback
   `https://console.stevehetzel.com/auth/callback` (README, "Signing in"), so sign in there;
   from the old `agent-evals-app.vercel.app` host GitHub refuses the `redirect_uri`.
+- **The bridge** (#43, `bridge/`, read `bridge/README.md`): a small Node service on the owner's
+  Mac mini that runs `claude -p` (the owner's Claude subscription) for the **Plan with Claude**
+  panel (#44), reachable only over the owner's Tailscale (`tailscale serve`, port 8443) and
+  only for `BRIDGE_OWNER`. Claude gets read-only tools (no writes, no secret files) and returns
+  draft issues; the console files them (#45). It's not part of the Next.js app or Vercel; pm2
+  runs it as `console-bridge`. **`bridge/` is a held path**: it decides what runs on the Mac.
+  Never loosen its tool lists or checks without the owner.
 
 ## Code
 
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
-  `durations.mjs`, `judges.mjs`, `eval-stats.mjs` and `auth.mjs` are pure (a
+  `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs` and `auth.mjs` are pure (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
   trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
   and the slowest items; a merged PR and what followed it → its escape, and work items → the
   escape rate; a `projects` row → checked settings; milliseconds → '1 h 5 min' or
   '1.5h', re-exported by `format.ts`; a PR → a judge's prompt, its answer → a score; results
-  and labels → the Evals page; settings and a cookie → the owner's session or none) and have
-  unit tests in
+  and labels → the Evals page; a path → the project picker's links, projects → the All
+  table's sort; settings and a cookie → the owner's session or none) and have unit tests in
   `test/` (`npm test`, `node:test`); new pure logic gets tests too. `github.mjs`,
   `invokedb.mjs` and `anthropic.mjs` are thin clients, `collect.mjs` and `scripts/judge.mjs`
   the orchestration.
@@ -111,20 +118,25 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `lib/data.ts` are `'use cache'` + `cacheLife('minutes')`. `lib/data.ts` imports
   `server-only`: the key must never reach the browser, and nothing named `NEXT_PUBLIC_*` holds
   it. Client components (`'use client'`) get plain data only (no functions as props).
-- Routes: `/` lists the projects; `/p/<project>` (overview), `/p/<project>/runs`,
-  `/p/<project>/runs/<run_id>`, `/p/<project>/signal` (time to signal; CI and the review run
+- Routes (#49; nav: Work · Evals · About): `/` is Work (#30: every board of the
+  owner, read-only, below); `/evals` is Evals' All (every project in one table: runs, cost,
+  success, last run over 30 days, sortable by `?sort=&dir=`); `/evals/<project>` (overview,
+  with the project's description), `/evals/<project>/runs`, `/evals/<project>/runs/<run_id>`,
+  `/evals/<project>/signal` (time to signal; CI and the review run
   side by side from the PR's opening, so both are timed from it and the merge from the later;
   below it the escape rate per day or week of the merge, and the escapes with their evidence),
-  `/p/<project>/evals` (#5: each judge's pass rate, its agreement with the hand labels, pass
-  rates by week of the merge, the failed judgments with their reasoning), `/work` (#30: every
-  board of the owner, read-only, below), `/auth/login`, `/auth/callback` and `/auth/logout`
-  (#38, sign in, below), `/plan` (#44: Plan with Claude, owner only; the browser streams from
-  the bridge on the Mac mini at `NEXT_PUBLIC_BRIDGE_URL`, never the server; see
-  `bridge/README.md`) and `/about` (How to
-  read this: the data's source, the glossary, adding a project). Every read in `lib/data.ts`
-  filters on the project (except `board_items`, which spans every board), and a run
-  of another project reads as not found. `next.config.ts` redirects the pre-#11 `/runs` URLs to
-  InvokeDB's.
+  `/evals/<project>/evals` (#5: each judge's pass rate, its agreement with the hand labels, pass
+  rates by week of the merge, the failed judgments with their reasoning), `/auth/login`,
+  `/auth/callback` and `/auth/logout` (#38, sign in, below; the callback returns to `/`),
+  `/plan` (#44: Plan with Claude, owner only; the browser streams from the bridge on the Mac
+  mini at `NEXT_PUBLIC_BRIDGE_URL`, never the server; see `bridge/README.md`) and `/about`
+  (About: the data's source, the glossary, adding a project). Every Evals page opens with
+  the Project menu (`components/project-picker.tsx`, from `app/evals/layout.tsx`; its links and
+  the All table's sort are `lib/evals-nav.mjs`): a project keeps the current tab, All goes to
+  `/evals`. Every read in `lib/data.ts` filters on the project (except `board_items`, which
+  spans every board), and a run of another project reads as not found. `next.config.ts`
+  redirects the old URLs permanently: `/p/<project>/*` → `/evals/<project>/*`, `/work` → `/`,
+  and the pre-#11 `/runs` URLs to InvokeDB's.
 - Look: colours are tokens in `app/globals.css` (light, and dark from the device or
   `data-theme`), from the dataviz reference palette: each agent has a fixed categorical slot
   (`agent_color` in `lib/format.ts`: InvokeDB's agent names keep theirs everywhere, others take

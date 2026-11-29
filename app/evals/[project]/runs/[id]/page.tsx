@@ -8,7 +8,7 @@ import { project as get_project, run_with_spans, type Span } from '@/lib/data';
 import { agent_color, duration, money, project_path, repo_url, when } from '@/lib/format';
 import { waterfall } from '@/lib/stats.mjs';
 
-type Props = PageProps<'/p/[project]/runs/[id]'>;
+type Props = PageProps<'/evals/[project]/runs/[id]'>;
 
 export default function RunPage({ params }: Props) {
     return (
