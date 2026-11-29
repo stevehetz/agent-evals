@@ -136,7 +136,16 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   (#44, #63; in the header on every page since #71), reachable only over the owner's Tailscale (`tailscale serve`, port 8443) and
   only for `BRIDGE_OWNER`. Claude gets read-only tools over the four repos' checkouts (no
   writes, no secret files), works out the repo from the request, and returns draft issues
-  naming their repo; the console files them (#45). It's not part of the Next.js app or Vercel; pm2
+  naming their repo; the console files them (#45). **Conversations** (#80) are kept by the
+  bridge, one JSON file each in `~/.console-bridge/conversations` (`BRIDGE_CONVERSATIONS`),
+  beside the Claude session they resume (owner's ask: there or InvokeDB; there, since a
+  conversation only works where its session is, its text stays on the tailnet, and no write
+  key is needed): `GET /conversations`, `GET /conversations/<id>`, and `POST /plan` with a
+  `conversation_id` continues one. The panel lists them (Conversations), opens and continues
+  any, and the browser remembers only which is open (`agent-conversation`), so a reload keeps
+  it. A message sent while Claude works is queued (pending, removable) and goes as the next
+  turn, all queued at once (`take_queued`); the box grows from 2 lines to 10
+  (`composer_height`); both in `lib/agent-chat.mjs`. It's not part of the Next.js app or Vercel; pm2
   runs it as `console-bridge`. **`bridge/` is a held path**: it decides what runs on the Mac.
   Never loosen its tool lists or checks without the owner.
 
@@ -144,8 +153,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
-  `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs` and
-  `auth.mjs` are pure (a
+  `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs`,
+  `agent-chat.mjs` and `auth.mjs` are pure (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
   trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
   and the slowest items; a merged PR and what followed it → its escape, and work items → the
@@ -168,7 +177,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   left of the login menu, #71) opens a floating, draggable, resizable chat with Claude on the
   Mac mini, #63 (its title bar shows whether the bridge answers):
   `components/agent-panel.tsx`, its geometry `lib/agent-panel.mjs`, the chat
-  `components/agent-chat.tsx`; the browser streams from the bridge at `NEXT_PUBLIC_BRIDGE_URL`,
+  `components/agent-chat.tsx` (its rules `lib/agent-chat.mjs`, #80); the browser streams from the bridge at `NEXT_PUBLIC_BRIDGE_URL`,
   never the server; see `bridge/README.md`. `/evals` is Evals' All (every project in one table: runs, cost,
   success, last run over 30 days, sortable by `?sort=&dir=`); `/evals/<project>` (overview,
   with the project's description), `/evals/<project>/runs`, `/evals/<project>/runs/<run_id>`,

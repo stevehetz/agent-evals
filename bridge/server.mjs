@@ -7,15 +7,23 @@
 //   BRIDGE_OWNER=<tailscale login> node bridge/server.mjs
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
     MAX_BODY,
+    begin_turn,
     claude_args,
+    conversation_list,
     cors_headers,
     extract_drafts,
+    is_conversation_id,
+    new_conversation,
+    parse_conversation,
     plan_request,
+    record_event,
     refuse,
     settings,
     sse,
@@ -36,6 +44,40 @@ const CLAUDE = process.env.BRIDGE_CLAUDE || 'claude';
 // Every turn runs in this empty folder (#63): the same one each time, so --resume finds the
 // session, and nothing in it to read; the repos are reached by absolute path
 mkdirSync(s.workdir, { recursive: true });
+// Conversations (#80), one JSON file each, beside the work folder (never in it)
+mkdirSync(s.conversations, { recursive: true, mode: 0o700 });
+
+const conversation_file = id => path.join(s.conversations, `${id}.json`);
+
+/** A stored conversation, or null when there's none (or its file can't be read). */
+function load_conversation(id) {
+    if (!is_conversation_id(id)) return null;
+    try {
+        const c = parse_conversation(readFileSync(conversation_file(id), 'utf8'));
+        return c?.id === id ? c : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Writes a conversation whole: a temporary file renamed over it, so a crash never leaves half. */
+function save_conversation(c) {
+    const file = conversation_file(c.id);
+    try {
+        writeFileSync(`${file}.tmp`, JSON.stringify(c), { mode: 0o600 });
+        renameSync(`${file}.tmp`, file);
+    } catch (e) {
+        console.error(`couldn't save conversation ${c.id}: ${e.message}`);
+    }
+}
+
+function all_conversations() {
+    let names = [];
+    try {
+        names = readdirSync(s.conversations).filter(n => n.endsWith('.json'));
+    } catch {}
+    return names.map(n => load_conversation(n.slice(0, -'.json'.length)));
+}
 
 let busy = false;
 
@@ -74,6 +116,14 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/health') {
         return send_json(res, 200, { ok: true, busy, repos: [...s.repos.keys()] }, cors);
     }
+    if (req.method === 'GET' && url.pathname === '/conversations') {
+        return send_json(res, 200, { conversations: conversation_list(all_conversations()) }, cors);
+    }
+    const one = url.pathname.match(/^\/conversations\/([^/]+)$/);
+    if (req.method === 'GET' && one) {
+        const c = load_conversation(one[1]);
+        return c ? send_json(res, 200, c, cors) : send_json(res, 404, { error: 'no such conversation' }, cors);
+    }
     if (req.method !== 'POST' || url.pathname !== '/plan') {
         return send_json(res, 404, { error: 'not found' }, cors);
     }
@@ -85,6 +135,17 @@ const server = http.createServer(async (req, res) => {
         return send_json(res, 400, { error: e.message }, cors);
     }
     if (busy) return send_json(res, 429, { error: 'busy with another plan; try again shortly' }, cors);
+    // Continue a stored conversation (resuming its own session), or start one
+    let conv;
+    if (plan.conversation_id) {
+        conv = load_conversation(plan.conversation_id);
+        if (!conv) return send_json(res, 404, { error: 'no such conversation' }, cors);
+        plan = { ...plan, session_id: conv.session_id || plan.session_id };
+    } else {
+        conv = { ...new_conversation(randomUUID(), Date.now()), session_id: plan.session_id };
+    }
+    conv = begin_turn(conv, plan.prompt, Date.now());
+    save_conversation(conv);
     busy = true;
 
     res.writeHead(200, {
@@ -103,14 +164,26 @@ const server = http.createServer(async (req, res) => {
     child.stdin.on('error', () => {});
     child.stdin.end(plan.prompt);
 
-    // The response ends once (finish); the bridge is free again only when claude has exited
+    // The response ends once (finish); the bridge is free again only when claude has exited.
+    // Every event the console gets is recorded in the conversation too, and saved (text only
+    // with the other events and at the end, not on every delta)
     let finished = false;
+    let got_result = false;
     let kill_timer = null;
     const write = event => {
-        if (!finished && !res.writableEnded) res.write(sse(event));
+        if (finished) return;
+        conv = record_event(conv, event);
+        if (event.type === 'result') got_result = true;
+        if (event.type !== 'text') save_conversation(conv);
+        if (!res.writableEnded) res.write(sse(event));
     };
+    // First, which conversation this turn is in (the console keeps it for the next turn)
+    write({ type: 'conversation', id: conv.id, title: conv.title });
     const finish = () => {
         if (finished) return;
+        // A turn that ended without Claude's result (stopped, the browser went away) says so
+        if (!got_result && !conv.turns.at(-1)?.error) conv = record_event(conv, { type: 'error', message: 'Stopped.' });
+        save_conversation(conv);
         finished = true;
         clearTimeout(timer);
         if (child.exitCode === null && child.signalCode === null) {
@@ -159,7 +232,7 @@ const server = http.createServer(async (req, res) => {
             write({ type: 'error', message: `claude exited with ${code ?? signal}`, detail: stderr });
         }
         console.log(
-            `${new Date().toISOString()} plan ${plan.session_id ? 'resume' : 'new'}: exit ${code ?? signal} in ${Math.round((Date.now() - started) / 1000)} s`
+            `${new Date().toISOString()} plan ${conv.id} ${plan.session_id ? 'resume' : 'new'}: exit ${code ?? signal} in ${Math.round((Date.now() - started) / 1000)} s`
         );
         clearTimeout(kill_timer);
         finish();

@@ -5,7 +5,21 @@
 // it's reachable, POST /plan for each turn, streamed as server-sent events. There's no repo to
 // pick: Claude works out which of the bridge's repos the owner means, and each draft names
 // its own. Draft issues come back as cards; filing them is #45.
-import { useEffect, useRef, useState } from 'react';
+//
+// Conversations (#80) are kept by the bridge, beside the Claude sessions they resume (GET
+// /conversations, GET /conversations/<id>); this browser only remembers which one is open, so a
+// reload brings it back. A message sent while Claude works waits as pending and goes as the
+// next turn (lib/agent-chat.mjs).
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+    apply_event,
+    composer_height,
+    conversation_turns,
+    conversation_when,
+    parse_conversation_list,
+    take_queued,
+    unqueue
+} from '@/lib/agent-chat.mjs';
 import { sse_parser, visible_text } from '@/lib/plan-stream.mjs';
 
 interface Draft {
@@ -24,6 +38,29 @@ interface Turn {
     done: boolean;
 }
 
+interface Listed {
+    id: string;
+    title: string;
+    updated_at: string;
+    messages: number;
+}
+
+/** Which conversation is open, in this browser, so a reload brings it back. */
+const OPEN_KEY = 'agent-conversation';
+function load_open(): string | null {
+    try {
+        return window.localStorage.getItem(OPEN_KEY);
+    } catch {
+        return null;
+    }
+}
+function save_open(id: string | null) {
+    try {
+        if (id) window.localStorage.setItem(OPEN_KEY, id);
+        else window.localStorage.removeItem(OPEN_KEY);
+    } catch {}
+}
+
 // offline: no answer (this device isn't on Tailscale, or the Mac mini or the bridge is down);
 // refused: the bridge answered but turned this device away (another Tailscale user)
 export type BridgeStatus = 'checking' | 'online' | 'offline' | 'refused';
@@ -37,10 +74,21 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
     const [attempt, setAttempt] = useState(0);
     const [prompt, setPrompt] = useState('');
     const [turns, setTurns] = useState<Turn[]>([]);
-    const [sessionId, setSessionId] = useState<string | null>(null);
+    // The bridge's id for the open conversation; null until a new one's first turn starts
+    const [conversationId, setConversationId] = useState<string | null>(null);
     const [running, setRunning] = useState(false);
+    // Messages sent while Claude works, oldest first: the next turn
+    const [queue, setQueue] = useState<string[]>([]);
+    // The past conversations, when the list is showing
+    const [listing, setListing] = useState<Listed[] | null>(null);
+    const [listError, setListError] = useState('');
+    const [loading, setLoading] = useState(false);
     const abort = useRef<AbortController | null>(null);
+    // Bumped whenever another conversation is shown, so a turn still finishing changes nothing
+    const generation = useRef(0);
     const list = useRef<HTMLOListElement | null>(null);
+    const box = useRef<HTMLTextAreaElement | null>(null);
+    const restored = useRef(false);
 
     useEffect(() => {
         const c = new AbortController();
@@ -68,19 +116,103 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
     useEffect(() => {
         const el = list.current;
         if (el) el.scrollTop = el.scrollHeight;
-    }, [turns]);
+    }, [turns, queue, listing]);
 
-    // Changes the last turn, Claude's reply; a no-op when there's none (after New conversation)
-    const update = (fn: (t: Turn) => Turn) =>
+    // The message box grows with its text, from 2 lines to 10, then scrolls
+    useLayoutEffect(() => {
+        const el = box.current;
+        if (!el) return;
+        const css = getComputedStyle(el);
+        const line = parseFloat(css.lineHeight) || 20;
+        const padding = (parseFloat(css.paddingTop) || 0) + (parseFloat(css.paddingBottom) || 0);
+        el.style.height = 'auto';
+        const { height, scroll } = composer_height(el.scrollHeight, line, padding);
+        el.style.height = `${height}px`;
+        el.style.overflowY = scroll ? 'auto' : 'hidden';
+    }, [prompt, status, listing]);
+
+    // The queue and the open conversation are read when a turn ends, so they're kept in refs too
+    const queued = useRef<string[]>([]);
+    const setQueued = (next: string[]) => {
+        queued.current = next;
+        setQueue(next);
+    };
+    const conversation = useRef<string | null>(null);
+    const setConversation = useCallback((id: string | null) => {
+        conversation.current = id;
+        setConversationId(id);
+        save_open(id);
+    }, []);
+
+    // Shows a stored conversation (null: a new one), leaving whatever was showing: a turn still
+    // running is stopped and the queue dropped
+    const show = useCallback(
+        (id: string | null, shown: Turn[]) => {
+            generation.current++;
+            abort.current?.abort();
+            abort.current = null;
+            setRunning(false);
+            queued.current = [];
+            setQueue([]);
+            setTurns(shown);
+            setConversation(id);
+        },
+        [setConversation]
+    );
+
+    const fetch_conversation = useCallback(
+        async (id: string): Promise<Turn[] | null> => {
+            const r = await fetch(`${bridge}/conversations/${encodeURIComponent(id)}`);
+            if (r.status === 404) return null;
+            if (!r.ok) throw new Error(`the bridge answered ${r.status}`);
+            return conversation_turns(await r.json()) as Turn[];
+        },
+        [bridge]
+    );
+
+    // After a reload, the conversation that was open comes back
+    useEffect(() => {
+        if (status !== 'online' || restored.current) return;
+        restored.current = true;
+        const id = load_open();
+        if (!id) return;
+        const mine = generation.current;
+        fetch_conversation(id)
+            .then(shown => {
+                // Not if the owner has started something meanwhile
+                if (generation.current !== mine || abort.current || conversation.current) return;
+                if (shown) show(id, shown);
+                else save_open(null);
+            })
+            .catch(() => {});
+    }, [status, fetch_conversation, show]);
+
+    // Changes the last turn, Claude's reply, unless another conversation is showing by now
+    const update = (mine: number, fn: (t: Turn) => Turn) => {
+        if (generation.current !== mine) return;
         setTurns(all => {
             const last = all[all.length - 1];
             return last?.role === 'claude' ? [...all.slice(0, -1), fn(last)] : all;
         });
+    };
 
-    async function send() {
-        const text = prompt.trim();
-        if (!text || running) return;
-        setPrompt('');
+    /** POST /plan; a bridge still finishing a stopped turn says busy (429) for a moment. */
+    async function post_plan(text: string, signal: AbortSignal): Promise<Response> {
+        for (let tries = 0; ; tries++) {
+            const res = await fetch(`${bridge}/plan`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ prompt: text, conversation_id: conversation.current }),
+                signal
+            });
+            if (res.status !== 429 || tries >= 7) return res;
+            await new Promise(ok => setTimeout(ok, 1000));
+            if (signal.aborted) return res;
+        }
+    }
+
+    async function run(text: string) {
+        const mine = generation.current;
         setRunning(true);
         setTurns(all => [
             ...all,
@@ -89,14 +221,12 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
         ]);
         const c = new AbortController();
         abort.current = c;
+        let lost = false;
         try {
-            const res = await fetch(`${bridge}/plan`, {
-                method: 'POST',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ prompt: text, session_id: sessionId }),
-                signal: c.signal
-            });
+            const res = await post_plan(text, c.signal);
             if (!res.ok || !res.body) {
+                // The bridge no longer has this conversation: the next message starts a new one
+                if (res.status === 404 && generation.current === mine) setConversation(null);
                 const why = await res.json().catch(() => ({}));
                 throw new Error(why.error || `the bridge answered ${res.status}`);
             }
@@ -106,40 +236,85 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                 const { value, done } = await reader.read();
                 if (done || c.signal.aborted) break;
                 for (const e of parser.feed(value)) {
-                    // Nothing from a turn that was stopped or reset
-                    if (c.signal.aborted) break;
-                    if (e.type === 'session') setSessionId(e.session_id);
-                    else if (e.type === 'text') update(t => ({ ...t, text: t.text + e.delta }));
-                    else if (e.type === 'tool') update(t => ({ ...t, tools: [...t.tools, `${e.name} ${e.detail}`.trim()] }));
-                    else if (e.type === 'denied') update(t => ({ ...t, tools: [...t.tools, `${e.name}: not allowed`] }));
-                    else if (e.type === 'drafts') update(t => ({ ...t, drafts: e.drafts }));
-                    else if (e.type === 'result') {
-                        if (e.session_id) setSessionId(e.session_id);
-                        update(t => ({ ...t, text: e.text || t.text, error: e.is_error ? 'Claude stopped with an error' : t.error }));
-                    } else if (e.type === 'error') update(t => ({ ...t, error: e.message }));
+                    // Nothing from a turn that was stopped or left
+                    if (c.signal.aborted || generation.current !== mine) break;
+                    if (e.type === 'conversation' && typeof e.id === 'string') setConversation(e.id);
+                    else update(mine, t => apply_event(t, e) as Turn);
                 }
             }
         } catch (err) {
             // fetch and stream reads reject with a TypeError when the network drops
+            lost = !c.signal.aborted && err instanceof TypeError;
             const message = c.signal.aborted
                 ? 'Stopped.'
-                : err instanceof TypeError
+                : lost
                   ? LOST
                   : err instanceof Error
                     ? err.message
                     : String(err);
-            update(t => ({ ...t, error: message }));
+            update(mine, t => ({ ...t, error: message }));
         } finally {
-            update(t => ({ ...t, done: true }));
-            setRunning(false);
-            abort.current = null;
+            update(mine, t => ({ ...t, done: true }));
+            if (generation.current === mine) {
+                abort.current = null;
+                setRunning(false);
+                if (lost && queued.current.length) {
+                    // The bridge is out of reach: what was queued goes back in the box, not lost
+                    const back = queued.current.join('\n\n');
+                    setQueued([]);
+                    setPrompt(p => (p.trim() ? `${back}\n\n${p}` : back));
+                } else if (queued.current.length) {
+                    // What was sent meanwhile goes as the next turn
+                    const next = take_queued(queued.current);
+                    setQueued(next.rest);
+                    void run(next.prompt);
+                }
+            }
+        }
+    }
+
+    function send() {
+        const text = prompt.trim();
+        if (!text) return;
+        setPrompt('');
+        if (running) setQueued([...queued.current, text]);
+        else void run(text);
+    }
+
+    async function open_list() {
+        setListing([]);
+        setListError('');
+        setLoading(true);
+        try {
+            const r = await fetch(`${bridge}/conversations`);
+            if (!r.ok) throw new Error(`the bridge answered ${r.status}`);
+            setListing(parse_conversation_list(await r.json()));
+        } catch (err) {
+            setListError(err instanceof TypeError ? LOST : err instanceof Error ? err.message : String(err));
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    async function open_conversation(id: string) {
+        if (id === conversation.current) return setListing(null);
+        setListError('');
+        setLoading(true);
+        try {
+            const shown = await fetch_conversation(id);
+            if (!shown) throw new Error('That conversation is gone from the bridge.');
+            show(id, shown);
+            setListing(null);
+        } catch (err) {
+            setListError(err instanceof TypeError ? LOST : err instanceof Error ? err.message : String(err));
+        } finally {
+            setLoading(false);
         }
     }
 
     function reset() {
-        abort.current?.abort();
-        setTurns([]);
-        setSessionId(null);
+        show(null, []);
+        setListing(null);
     }
 
     if (status === 'checking') return <p className="empty agent-note">Looking for the bridge…</p>;
@@ -170,6 +345,47 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                     </button>
                 </p>
                 <p className="muted">Looking at {bridge}</p>
+            </div>
+        );
+    }
+
+    if (listing) {
+        const now = Date.now();
+        return (
+            <div className="agent-chat">
+                <div className="agent-list-head">
+                    <button type="button" className="link-button" onClick={() => setListing(null)}>
+                        ← Back
+                    </button>
+                    <span className="agent-list-title">Conversations</span>
+                    <button type="button" className="link-button" onClick={reset}>
+                        New conversation
+                    </button>
+                </div>
+                <div className="agent-list">
+                    {listError && <p className="plan-error">{listError}</p>}
+                    {loading && !listing.length && <p className="empty">Loading…</p>}
+                    {!loading && !listError && !listing.length && <p className="empty">No conversations yet.</p>}
+                    <ul>
+                        {listing.map(c => (
+                            <li key={c.id}>
+                                <button
+                                    type="button"
+                                    className={`agent-list-item${c.id === conversationId ? ' current' : ''}`}
+                                    aria-current={c.id === conversationId ? 'true' : undefined}
+                                    disabled={loading}
+                                    onClick={() => open_conversation(c.id)}
+                                >
+                                    <span className="agent-list-name">{c.title}</span>
+                                    <span className="agent-list-meta">
+                                        {conversation_when(c.updated_at, now)} · {c.messages} message
+                                        {c.messages === 1 ? '' : 's'}
+                                    </span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
             </div>
         );
     }
@@ -223,6 +439,17 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                         )}
                     </li>
                 ))}
+                {queue.map((q, i) => (
+                    <li key={`q${i}`} className="plan-turn you pending">
+                        <div className="plan-text">{q}</div>
+                        <div className="plan-pending">
+                            Sends when Claude finishes ·{' '}
+                            <button type="button" className="link-button" onClick={() => setQueued(unqueue(queued.current, i))}>
+                                Remove
+                            </button>
+                        </div>
+                    </li>
+                ))}
             </ol>
 
             <form
@@ -234,6 +461,7 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
             >
                 <div className="agent-composer">
                     <textarea
+                        ref={box}
                         value={prompt}
                         onChange={e => setPrompt(e.target.value)}
                         onKeyDown={e => {
@@ -243,25 +471,37 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                                 send();
                             }
                         }}
-                        placeholder={turns.length ? 'Answer, or ask for changes' : 'Describe what you want done…'}
+                        placeholder={
+                            running
+                                ? 'Claude is working; what you send goes next'
+                                : turns.length
+                                  ? 'Answer, or ask for changes'
+                                  : 'Describe what you want done…'
+                        }
                         rows={2}
                         maxLength={8000}
-                        disabled={running}
                         aria-label="Message"
                     />
-                    {running ? (
+                    {running && (
                         <button
                             type="button"
                             className="agent-send"
                             aria-label="Stop"
+                            title="Stop this turn"
                             onClick={() => abort.current?.abort()}
                         >
                             <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
                                 <rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor" />
                             </svg>
                         </button>
-                    ) : (
-                        <button type="submit" className="agent-send" aria-label="Send" disabled={!prompt.trim()}>
+                    )}
+                    {(!running || prompt.trim()) && (
+                        <button
+                            type="submit"
+                            className="agent-send"
+                            aria-label={running ? 'Send next' : 'Send'}
+                            disabled={!prompt.trim()}
+                        >
                             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
                                 <path
                                     d="M8 13V3M3.5 7.5 8 3l4.5 4.5"
@@ -276,9 +516,14 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                     )}
                 </div>
                 <div className="agent-input-actions">
-                    <button type="button" className="link-button" onClick={reset} disabled={!turns.length}>
-                        New conversation
-                    </button>
+                    <span className="agent-links">
+                        <button type="button" className="link-button" onClick={open_list}>
+                            Conversations
+                        </button>
+                        <button type="button" className="link-button" onClick={reset} disabled={!turns.length}>
+                            New conversation
+                        </button>
+                    </span>
                     <span className="agent-keys">
                         <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line
                     </span>

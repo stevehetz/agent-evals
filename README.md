@@ -71,6 +71,12 @@ npm run dev        # http://localhost:3000
   how good is the **code** by the repo's own `AGENTS.md`. Each judge's pass rate, its pass rate
   by week, the failed judgments with the judge's reasoning, and how often each judge agrees with
   hand labels, which keep the judges honest.
+- **Agent** (the header's button, for the signed-in owner): a floating chat with Claude Code on
+  the owner's Mac mini (`bridge/README.md`) that reads the repos and drafts issues. Every
+  conversation is kept by the bridge, next to the Claude session it resumes: **Conversations**
+  lists them (newest first) and opens and continues any of them, and a reload brings back the
+  open one. A message sent while Claude works waits as pending and goes as the next turn; the
+  message box grows with the text up to about 10 lines (#80).
 
 - **About** (`/about`, linked from the header): what agent-console is, where the data
   comes from, how a project is added, and a glossary of every term. Each project page opens
