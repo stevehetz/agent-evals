@@ -20,11 +20,14 @@ function ago(ms: number): string {
  */
 export function LiveRefresh({ fetched_at }: { fetched_at: number }) {
     const router = useRouter();
-    const [pending, start] = useTransition();
-    const [now, set_now] = useState<number | null>(null);
     // Only a refresh the user asked for is announced; the ticking clock and the refresh
-    // every 60 s stay quiet for screen readers
-    const [asked, set_asked] = useState(false);
+    // every 60 s stay quiet for screen readers. The asked-for refresh is its own
+    // transition, and `last` says which kind ran last, so a timer refresh after a click
+    // clears the message instead of announcing again
+    const [pending, start] = useTransition();
+    const [asking, start_asked] = useTransition();
+    const [last, set_last] = useState<'asked' | 'timer' | null>(null);
+    const [now, set_now] = useState<number | null>(null);
 
     useEffect(() => {
         const tick = () => set_now(Date.now());
@@ -35,7 +38,10 @@ export function LiveRefresh({ fetched_at }: { fetched_at: number }) {
 
     useEffect(() => {
         let timer: ReturnType<typeof setInterval> | null = null;
-        const refresh = () => start(() => router.refresh());
+        const refresh = () => {
+            set_last('timer');
+            start(() => router.refresh());
+        };
         const arm = () => {
             if (timer) clearInterval(timer);
             timer = null;
@@ -57,7 +63,12 @@ export function LiveRefresh({ fetched_at }: { fetched_at: number }) {
     }, [router, fetched_at]);
 
     const iso = new Date(fetched_at).toISOString();
-    const announce = !asked ? '' : pending ? 'Refreshing the boards…' : 'Boards refreshed';
+    const announce = asking
+        ? 'Refreshing the boards…'
+        : last === 'asked'
+          ? 'Boards refreshed'
+          : '';
+    const busy = pending || asking;
     return (
         <p className="live-refresh muted">
             <span>
@@ -68,12 +79,12 @@ export function LiveRefresh({ fetched_at }: { fetched_at: number }) {
                 type="button"
                 className="link-button"
                 onClick={() => {
-                    set_asked(true);
-                    start(() => router.refresh());
+                    set_last('asked');
+                    start_asked(() => router.refresh());
                 }}
-                disabled={pending}
+                disabled={busy}
             >
-                {pending ? 'Refreshing…' : 'Refresh'}
+                {busy ? 'Refreshing…' : 'Refresh'}
             </button>
             <span className="sr-only" role="status">
                 {announce}
