@@ -1,9 +1,12 @@
-// Server-only reads from InvokeDB, and the Work page's boards from GitHub (#52). The keys stay
-// on the server: `server-only` makes any import of this file from a client component a build
-// error.
+// Server-only reads from InvokeDB, and the refresh of the Work page's copy of the boards (#77).
+// The keys stay on the server: `server-only` makes any import of this file from a client
+// component a build error.
 import 'server-only';
 import { cacheLife } from 'next/cache';
-import { fetch_board_items } from './boards-fetch.mjs';
+import { after } from 'next/server';
+import { DEFAULT_OWNER } from './auth.mjs';
+import { copy_state } from './boards.mjs';
+import { one_per_item, read_sync, refresh_boards } from './boards-sync.mjs';
 import { GitHub } from './github.mjs';
 import { InvokeDB } from './invokedb.mjs';
 import { active_projects } from './projects.mjs';
@@ -186,25 +189,73 @@ export interface BoardItem {
 
 export type BoardsRead =
     | { ok: true; rows: BoardItem[]; fetched_at: number }
-    | { ok: false; reason: 'no_token' };
+    | { ok: false; reason: 'not_set' | 'syncing' };
+
+/** Whose boards Work shows: the owners of the projects' repos, else the owner's login. */
+export async function board_owners(): Promise<string[]> {
+    let owners: string[] = [];
+    try {
+        owners = (await projects()).map(p => p.repo.split('/')[0]).filter(Boolean);
+    } catch {
+        // InvokeDB down: still the owner's boards
+    }
+    if (!owners.length) owners = [(process.env.OWNER_LOGIN || '').trim() || DEFAULT_OWNER];
+    return [...new Set(owners)].sort();
+}
 
 /**
- * Every item on the owners' boards, for the Work page (#30, #52; not per project), read live
- * from GitHub with GITHUB_READ_TOKEN (a classic token with `repo` and `read:project`) and
- * cached, so a burst of page loads makes one set of GitHub calls. `fetched_at` is when GitHub
- * was read. Without the token it says so; a GitHub error (or rate limit) throws and isn't
- * cached. A read older than 15 s is refreshed in the background; one older than 30 s is never
- * served (`expire` is the hard limit, and must be longer than `revalidate`), so a reload shows
- * the boards as of at most 30 s ago.
- * @param owners logins, sorted (part of the cache key)
+ * What refreshes the copy (#77): GitHub with GITHUB_READ_TOKEN (a classic token with `repo`
+ * and `read:project`) and InvokeDB with INVOKEDB_BOARDS_KEY (read-write on `board_items` and
+ * `board_sync` only). Null when either isn't set; Work then only shows the copy it has.
  */
-export async function board_items(owners: string[]): Promise<BoardsRead> {
-    'use cache';
-    cacheLife({ stale: 15, revalidate: 15, expire: 30 });
+function boards_writer() {
     const token = process.env.GITHUB_READ_TOKEN;
-    if (!token) return { ok: false, reason: 'no_token' };
-    const rows = (await fetch_board_items(new GitHub(token), owners)) as BoardItem[];
-    return { ok: true, rows, fetched_at: Date.now() };
+    const key = process.env.INVOKEDB_BOARDS_KEY;
+    if (!token || !key) return null;
+    return { gh: new GitHub(token), db: new InvokeDB({ key }) };
+}
+
+/**
+ * Refreshes the copy of the boards if it may (lib/boards-sync.mjs). `force` is the pinger's
+ * call (/api/boards/refresh): it refreshes even a fresh copy, though never two at once.
+ */
+export async function refresh_board_copy({ force = false } = {}) {
+    const writer = boards_writer();
+    if (!writer) return { ran: false as const, why: 'not_set' as const };
+    return refresh_boards({ ...writer, owners: await board_owners(), force });
+}
+
+/** The stored copy of the boards and its `board_sync` row, read with the app's read-only key. */
+async function read_copy() {
+    const d = db();
+    const [rows, sync] = await Promise.all([d.query_all(TABLE.board_items), read_sync(d)]);
+    return { rows: one_per_item(rows) as BoardItem[], sync };
+}
+
+/**
+ * Every item on the owners' boards, for the Work page (#30, #77; not per project), from
+ * InvokeDB's copy, which the refresh keeps current (the Mac mini's pinger calls it every
+ * minute). Not cached: one InvokeDB read, so every instance sees the same copy. A copy older
+ * than 15 s is refreshed after the response (`after`); one older than 2 min, or none, is
+ * refreshed first, so a visit after a long gap doesn't show old boards. A GitHub error then
+ * throws only when there's no copy to show.
+ */
+export async function board_items(): Promise<BoardsRead> {
+    let copy = await read_copy();
+    const state = copy_state(copy.sync, Date.now());
+    if (state === 'wait') {
+        try {
+            const done = await refresh_board_copy();
+            if (done.ran) copy = await read_copy();
+        } catch (e) {
+            if (!copy.rows.length) throw e;
+        }
+    } else if (state === 'stale') {
+        after(() => refresh_board_copy().catch(() => {}));
+    }
+    const fetched_at = Number(copy.sync?.fetched_at) || 0;
+    if (!fetched_at) return { ok: false, reason: boards_writer() ? 'syncing' : 'not_set' };
+    return { ok: true, rows: copy.rows, fetched_at };
 }
 
 /** One page of a project's runs, newest first. */

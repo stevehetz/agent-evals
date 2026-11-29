@@ -85,9 +85,10 @@ stricter or looser. Rules in `lib/judges.mjs`; the page is `/evals/<project>/eva
   terms carry a tooltip with their definition, and `/about` (How to read this) explains the
   data and renders the glossary. Every definition lives in `lib/glossary.ts`.
 - **Work** (`/`, #30, the home page since #49, read-only): every board of the owner (one per repo) in one table
-  grouped Needs you / In Progress / Todo / Done (#36), read live from GitHub (#52,
-  `lib/boards-fetch.mjs`, cached 30 s, no table; rules in `lib/boards.mjs`), with "Updated
-  <n>s ago", a Refresh button and a refresh every 60 s while the tab is visible. Each open row has its pipeline stage (#50, `lib/pipeline-stage.mjs`),
+  grouped Needs you / In Progress / Todo / Done (#36), from a copy in InvokeDB (#77,
+  `board_items` + `board_sync`, refreshed from GitHub by `lib/boards-sync.mjs` on visits and
+  by the Mac mini's pinger every minute; rules in `lib/boards.mjs`), with "Updated <n>s ago",
+  a Refresh button and a refresh every 15 s while the tab is visible. Each open row has its pipeline stage (#50, `lib/pipeline-stage.mjs`),
   and a "Running now" strip lists the agent runs in progress, both read live from GitHub
   (`lib/github-live.ts`, cached 30 s) with `GITHUB_READ_TOKEN`, else from the labels alone.
   The start of this app becoming the pipeline's console; writing back to GitHub comes later,

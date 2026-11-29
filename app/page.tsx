@@ -17,7 +17,6 @@ import {
     work_view
 } from '@/lib/boards.mjs';
 import { LiveRefresh } from '@/components/live-refresh';
-import { DEFAULT_OWNER } from '@/lib/auth.mjs';
 import { boards_error_kind } from '@/lib/boards-fetch.mjs';
 import { board_items, projects, type BoardItem, type BoardsRead } from '@/lib/data';
 import { parse_db_date } from '@/lib/dates.mjs';
@@ -79,7 +78,8 @@ export default function WorkPage({ searchParams }: Props) {
                 Every <Term id="board">board</Term>’s items in one table, by status: what needs
                 you, In Progress, Todo (in board order) and Done (the last {DONE_DAYS} days), with
                 each one’s <Term id="pipeline_stage">pipeline stage</Term> and the agent runs
-                going now. Read live from GitHub (at most 30 s old); change things there.
+                going now. Copied from GitHub every minute, and every 15 s while you watch;
+                change things there.
             </p>
             <Suspense fallback={<p className="empty">Loading boards…</p>}>
                 <Work searchParams={searchParams} />
@@ -111,18 +111,6 @@ async function Work({ searchParams }: Pick<Props, 'searchParams'>) {
     );
 }
 
-/** Whose boards Work shows: the owners of the projects' repos, else the owner's login. */
-async function board_owners(): Promise<string[]> {
-    let owners: string[] = [];
-    try {
-        owners = (await projects()).map(p => p.repo.split('/')[0]).filter(Boolean);
-    } catch {
-        // InvokeDB down: still show the owner's boards
-    }
-    if (!owners.length) owners = [(process.env.OWNER_LOGIN || '').trim() || DEFAULT_OWNER];
-    return [...new Set(owners)].sort();
-}
-
 /** Why the boards couldn't be read just now (#52), as a card. */
 const BOARDS_ERRORS: Record<string, string> = {
     rate_limit:
@@ -134,7 +122,7 @@ const BOARDS_ERRORS: Record<string, string> = {
 async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
     let read: BoardsRead;
     try {
-        read = await board_items(await board_owners());
+        read = await board_items();
     } catch (e) {
         return (
             <div className="card empty error-box" role="alert">
@@ -145,8 +133,9 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
     if (!read.ok) {
         return (
             <div className="card empty">
-                Work reads the boards live from GitHub, and GITHUB_READ_TOKEN isn’t set here (a
-                classic token with repo and read:project, in Vercel’s env vars).
+                {read.reason === 'syncing'
+                    ? 'The boards are being read from GitHub for the first time. Reload in a few seconds.'
+                    : 'Work shows a copy of the boards kept in InvokeDB, and nothing can fill it here: GITHUB_READ_TOKEN (a classic token with repo and read:project) and INVOKEDB_BOARDS_KEY (read-write on board_items and board_sync) need to be in Vercel’s env vars.'}
             </div>
         );
     }
