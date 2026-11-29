@@ -14,6 +14,12 @@ test('parse_markdown: paragraphs, headings, rules and line breaks', () => {
     assert.deepEqual(parse_markdown(''), []);
 });
 
+test('parse_markdown: a closing run of # counts only after a space', () => {
+    assert.deepEqual(parse_markdown('## Using C#'), [{ type: 'heading', level: 2, children: [text('Using C#')] }]);
+    assert.deepEqual(parse_markdown('# F#'), [{ type: 'heading', level: 1, children: [text('F#')] }]);
+    assert.deepEqual(parse_markdown('## Plan ##'), [{ type: 'heading', level: 2, children: [text('Plan')] }]);
+});
+
 test('parse_markdown: bullet and numbered lists, nested by indent', () => {
     const [list] = parse_markdown('- one\n- two\n  - two a\n- three');
     assert.equal(list.type, 'list');
