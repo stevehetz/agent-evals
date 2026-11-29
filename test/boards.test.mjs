@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
     board_item_row,
+    can_replace,
     column_of,
     diff_rows,
     linked_pr,
@@ -281,4 +282,16 @@ test('diff_rows: InvokeDB date and number forms, and empty values, are not chang
     // A value that became empty is cleared
     const cleared = diff_rows([{ _id: '1', ...row({ item_id: 'a', labels: 'you' }) }], [row({ item_id: 'a' })]);
     assert.deepEqual(cleared.update, [{ _id: '1', labels: null }]);
+});
+
+test('can_replace: a read with no board items never wipes stored ones', () => {
+    const stored = [row({ item_id: 'a' }), row({ item_id: 'pr:x#1', board: null })];
+    const only_prs = [row({ item_id: 'pr:x#1', board: null })];
+    // A token that can't see the boards: only the needs-owner PRs came back
+    assert.equal(can_replace(stored, only_prs), false);
+    assert.equal(can_replace(stored, []), false);
+    // Something was read, or nothing was stored: fine
+    assert.equal(can_replace(stored, [row({ item_id: 'b' })]), true);
+    assert.equal(can_replace([], only_prs), true);
+    assert.equal(can_replace(only_prs, []), true);
 });
