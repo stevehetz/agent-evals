@@ -55,6 +55,10 @@ npm run dev        # http://localhost:3000
   how good is the **code** by the repo's own `AGENTS.md`. Each judge's pass rate, its pass rate
   by week, the failed judgments with the judge's reasoning, and how often each judge agrees with
   hand labels, which keep the judges honest.
+- **Work** (`/work`, #30): every one of the owner's Project boards in one view, read-only:
+  each board's Todo, In Progress and Done (the last 14 days) in board order, filterable by
+  board, and a **Needs you** list (issues labelled `needs-owner`, `agent-stuck` or `you`, and
+  open PRs labelled `needs-owner`). Changes are made on GitHub.
 
 - **How to read this** (`/about`, linked from the header): what agent-evals is, where the data
   comes from, how a project is added, and a glossary of every term. Each project page opens
@@ -90,6 +94,12 @@ every job of its agent workflows whose `claude-code-action` step ran becomes a `
 its `spans` (the job, its steps, the Claude step as `llm`), and, when the project has an agent
 PR label, every PR with that label a `work_items` row with its time-to-signal timestamps and,
 7 days after its merge, whether it escaped.
+
+A full collect (no `--project`) then reads every open Project board of the projects' owner, in
+board order, plus their open PRs labelled `needs-owner`, into `board_items` for the Work page:
+new items added, changed ones updated, removed ones deleted. Boards need a token with
+`read:project` (`BOARDS_GITHUB_TOKEN`, else `GITHUB_TOKEN` or your `gh` login); without one
+the collect skips the boards and does the rest.
 
 **Every hour**, `.github/workflows/collect.yml` runs the same collector in GitHub Actions (also
 by hand: Actions → Collect → Run workflow, optionally for one project). It needs the repo

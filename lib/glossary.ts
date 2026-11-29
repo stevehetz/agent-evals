@@ -1,7 +1,7 @@
 // The one place the app's terms are defined (#27): the `<Term>` tooltips and the /about page
 // both read it. One or two plain sentences each, for someone new to agent evals.
 
-export type Group = 'Basics' | 'Numbers' | 'Time to signal' | 'Escaped defects' | 'Evals';
+export type Group = 'Basics' | 'Numbers' | 'Time to signal' | 'Escaped defects' | 'Evals' | 'Work';
 
 export interface Entry {
     term: string;
@@ -9,7 +9,7 @@ export interface Entry {
     definition: string;
 }
 
-export const GROUPS: Group[] = ['Basics', 'Numbers', 'Time to signal', 'Escaped defects', 'Evals'];
+export const GROUPS: Group[] = ['Basics', 'Numbers', 'Time to signal', 'Escaped defects', 'Evals', 'Work'];
 
 export const GLOSSARY = {
     project: {
@@ -196,6 +196,18 @@ export const GLOSSARY = {
         group: 'Evals',
         definition:
             'How often a judge’s pass or fail matches the hand label. Stricter: the judge failed what the owner passed; looser: the other way round.'
+    },
+    board: {
+        term: 'Board',
+        group: 'Work',
+        definition:
+            'A GitHub Project board: one per repo, holding its issues in priority order with a Status of Todo, In Progress or Done. The agents take work from the top.'
+    },
+    needs_you: {
+        term: 'Needs you',
+        group: 'Work',
+        definition:
+            'Open issues labelled needs-owner, agent-stuck or you, and open pull requests labelled needs-owner: work the agents can’t finish without the owner.'
     }
 } satisfies Record<string, Entry>;
 

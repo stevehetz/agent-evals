@@ -59,6 +59,15 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   spread over time, one row per judge with `passed` empty; the owner fills in 1 or 0 (and a
   `note`) in InvokeDB's grid. `lib/eval-stats.mjs` turns them into each judge's agreement
   (and whether it errs stricter or looser) on the Evals page.
+- **Work** (#30, `lib/boards.mjs`, the one place for its rules): a full collect (no
+  `--project`) reads every open Project board of the projects' owners, in board order, plus
+  their open PRs labelled `needs-owner`, into `board_items` (keyed by the board item's id:
+  inserted, updated by changed field, deleted when gone). Boards need `read:project`:
+  `BOARDS_GITHUB_TOKEN` (a repo secret in Actions), else the main token; a token without it
+  makes the collect log "boards: skipped" and carry on. Columns: closed/merged or a Status
+  naming done → Done (shown for 14 days), a Status naming progress → In Progress, else Todo.
+  Needs you: open items labelled `needs-owner`, `agent-stuck` or `you`. The page is read-only
+  (owner's call, 2026-11-29); this app is meant to become the pipeline's console.
 
 ## Code
 
@@ -86,8 +95,10 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   side by side from the PR's opening, so both are timed from it and the merge from the later;
   below it the escape rate per day or week of the merge, and the escapes with their evidence),
   `/p/<project>/evals` (#5: each judge's pass rate, its agreement with the hand labels, pass
-  rates by week of the merge, the failed judgments with their reasoning), and `/about` (How to
-  read this: the data's source, the glossary, adding a project). Every read in `lib/data.ts` filters on the project, and a run
+  rates by week of the merge, the failed judgments with their reasoning), `/work` (#30: every
+  board of the owner, read-only, below) and `/about` (How to
+  read this: the data's source, the glossary, adding a project). Every read in `lib/data.ts`
+  filters on the project (except `board_items`, which spans every board), and a run
   of another project reads as not found. `next.config.ts` redirects the pre-#11 `/runs` URLs to
   InvokeDB's.
 - Look: colours are tokens in `app/globals.css` (light, and dark from the device or

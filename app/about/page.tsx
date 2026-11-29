@@ -26,6 +26,12 @@ export default function AboutPage() {
                     this app reads it from there.
                 </p>
                 <p>
+                    The <Link href="/work">Work</Link> page reads the owner’s Project boards the
+                    same way, every hour: each board’s Todo, In Progress and recently done items in
+                    one view, and what needs the owner. It only shows them; changes are made on
+                    GitHub.
+                </p>
+                <p>
                     To add a project: <code>node scripts/projects.mjs add &lt;slug&gt; --repo
                     owner/name --workflows a,b</code> (plus its agent PR label and CI, deploy and
                     E2E workflows, if it has them); the next hourly collect backfills it.
