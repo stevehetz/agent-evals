@@ -13,8 +13,8 @@ runs as traces, scores them with LLM judges and shows how they're doing over tim
 
 ## What it does
 
-- **Work:** every repo's Project board in one view (Todo, In Progress, Done) and what needs the
-  owner.
+- **Work:** every repo's Project board in one view (Todo, In Progress, Done), what needs the
+  owner, each item's pipeline stage and the agent runs going now.
 - **Agent tracing:** every agent run becomes a trace (`runs`) with its steps (`spans`): the
   workflow, the model, turns, tokens, cost, duration, errors.
 - **Evaluation harness:** datasets of cases (`eval_cases`) run against an agent, with the results
@@ -47,8 +47,10 @@ npm run dev        # http://localhost:3000
   one table like GitHub's table view, grouped (collapsibly) into **Needs you** (issues labelled
   `needs-owner`, `agent-stuck` or `you`, and open PRs labelled `needs-owner`), In Progress,
   Todo (by board, in board order) and Done (the last 14 days, the 10 newest unless "Show all"),
-  with each item's project, labels, PR and last update; filterable by board, with each board's
-  counts above it. Changes are made on GitHub.
+  with each item's project, pipeline stage, labels, PR and last update; filterable by board,
+  with each board's counts above it. A **Running now** strip above it lists the agent runs in
+  progress on every repo, read live from GitHub (#50, with `GITHUB_READ_TOKEN`). Changes are
+  made on GitHub.
 - **Evals** (`/evals`, #49): every GitHub repo measured, in one table (its runs, cost, success
   and last run over 30 days, sortable by any column). A "Project" menu at the top of every
   Evals page switches to another project on the same tab, or back to All.
