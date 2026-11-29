@@ -6,7 +6,6 @@ import { Term } from '@/components/term';
 import {
     board_summaries,
     DONE_DAYS,
-    DONE_SHOWN,
     finished_at,
     label_badges,
     labels_of,
@@ -40,6 +39,7 @@ interface Group {
     count: number;
     rows: BoardItem[];
     hidden: number;
+    page?: { page: number; pages: number; start: number; end: number };
 }
 interface Badge {
     name: string;
@@ -58,11 +58,14 @@ function one(v: string | string[] | undefined): string {
     return (Array.isArray(v) ? v[0] : v) || '';
 }
 
-/** The Work page's URL for a board (or all of them) and whether Done is shown whole. */
-function work_href(board: number | null, done_all = false): string {
+/**
+ * The Work page's URL for a board (or all of them) and a page of Done (#75). A Done page's link
+ * ends in `#done`, so paging keeps the Done group in view.
+ */
+function work_href(board: number | null, done_page = 1): string {
     const params = new URLSearchParams();
     if (board !== null) params.set('board', String(board));
-    if (done_all) params.set('done', 'all');
+    if (done_page > 1) params.set('done', String(done_page));
     const q = params.toString();
     return q ? `/?${q}` : '/';
 }
@@ -149,12 +152,11 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
     }
     const rows = read.rows;
     const wanted = Number(one(query.board));
-    const done_all = one(query.done) === 'all';
     const all = work_view(rows);
     const now = all.now;
     const board = all.all_boards.some(b => b.board === wanted) ? wanted : null;
     const view = board === null ? all : work_view(rows, { now, board });
-    const groups = work_groups(view, { done_all }) as Group[];
+    const groups = work_groups(view, { done_page: one(query.done) }) as Group[];
     const summaries = board_summaries(all);
     const live = await read_live(rows);
     const stage_of = stages(rows, live);
@@ -181,7 +183,7 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
             <div className="controls">
                 <nav className="seg wrap" aria-label="Boards">
                     <Link
-                        href={work_href(null, done_all)}
+                        href={work_href(null)}
                         aria-current={board === null ? 'true' : undefined}
                     >
                         All
@@ -189,7 +191,7 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
                     {all.all_boards.map(b => (
                         <Link
                             key={b.board}
-                            href={work_href(b.board, done_all)}
+                            href={work_href(b.board)}
                             aria-current={board === b.board ? 'true' : undefined}
                         >
                             {b.title}
@@ -221,7 +223,7 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
             </p>
 
             {groups.map(g => (
-                <details key={g.key} className="card work-group" open>
+                <details key={g.key} id={g.key === 'done' ? 'done' : undefined} className="card work-group" open>
                     <summary>
                         <h2>
                             {g.key === 'needs_you' ? <Term id="needs_you">{g.title}</Term> : g.title}{' '}
@@ -240,15 +242,8 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
                             {g.key === 'needs_you' ? 'Nothing waiting on you.' : 'None'}
                         </p>
                     )}
-                    {g.key === 'done' && g.hidden > 0 && (
-                        <p className="work-more">
-                            <Link href={work_href(board, true)}>Show all {g.count}</Link>
-                        </p>
-                    )}
-                    {g.key === 'done' && done_all && g.count > DONE_SHOWN && (
-                        <p className="work-more">
-                            <Link href={work_href(board)}>Show the {DONE_SHOWN} newest</Link>
-                        </p>
+                    {g.key === 'done' && g.page && g.page.pages > 1 && (
+                        <Pager page={g.page} count={g.count} board={board} />
                     )}
                 </details>
             ))}
@@ -445,6 +440,37 @@ function Row({
                 <time dateTime={iso}>{relative_time(when, now)}</time>
             </td>
         </tr>
+    );
+}
+
+/** Done's pages (#75): Newer and Older around "11–20 of 47"; each link keeps Done in view. */
+function Pager({
+    page,
+    count,
+    board
+}: {
+    page: NonNullable<Group['page']>;
+    count: number;
+    board: number | null;
+}) {
+    const link = (n: number, label: string, rel: 'prev' | 'next') => (
+        <Link href={`${work_href(board, n)}#done`} rel={rel} scroll={false} className="pager-link">
+            {label}
+        </Link>
+    );
+    const off = (label: string) => (
+        <span className="pager-link" aria-disabled="true">
+            {label}
+        </span>
+    );
+    return (
+        <nav className="pager" aria-label="Done pages">
+            {page.page > 1 ? link(page.page - 1, '‹ Newer', 'prev') : off('‹ Newer')}
+            <span className="pager-where muted num">
+                {page.start + 1}–{page.end} of {count}
+            </span>
+            {page.page < page.pages ? link(page.page + 1, 'Older ›', 'next') : off('Older ›')}
+        </nav>
     );
 }
 

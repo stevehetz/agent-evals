@@ -47,7 +47,7 @@ npm run dev        # http://localhost:3000
   one table like GitHub's table view, grouped (collapsibly) into **Needs you** (issues labelled
   `needs-owner`, `agent-stuck` or `you`, and open PRs labelled `needs-owner` or `hold`, each
   marked Ready to merge, In review, Changes requested or Checks failing, ready ones first), In Progress,
-  Todo (by board, in board order) and Done (the last 14 days, the 10 newest unless "Show all"),
+  Todo (by board, in board order) and Done (the last 14 days, newest first, 10 a page),
   with each item's project, pipeline stage, labels, PR and last update; filterable by board,
   with each board's counts above it. A **Running now** strip above it lists the agent runs in
   progress on every repo, read live from GitHub (#50, with `GITHUB_READ_TOKEN`). Changes are
