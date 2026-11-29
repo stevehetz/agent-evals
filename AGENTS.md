@@ -88,6 +88,13 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `session()` itself, never trust the header. The owner's OAuth App has the callback
   `https://console.stevehetzel.com/auth/callback` (README, "Signing in"), so sign in there;
   from the old `agent-evals-app.vercel.app` host GitHub refuses the `redirect_uri`.
+- **The bridge** (#43, `bridge/`, read `bridge/README.md`): a small Node service on the owner's
+  Mac mini that runs `claude -p` (the owner's Claude subscription) for the **Plan with Claude**
+  panel (#44), reachable only over the owner's Tailscale (`tailscale serve`, port 8443) and
+  only for `BRIDGE_OWNER`. Claude gets read-only tools (no writes, no secret files) and returns
+  draft issues; the console files them (#45). It's not part of the Next.js app or Vercel; pm2
+  runs it as `console-bridge`. **`bridge/` is a held path**: it decides what runs on the Mac.
+  Never loosen its tool lists or checks without the owner.
 
 ## Code
 
