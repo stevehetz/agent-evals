@@ -926,3 +926,103 @@ button.term:focus-visible {
         font-size: 13px;
     }
 }
+
+/* Plan with Claude (#44) */
+.plan-turns {
+    list-style: none;
+    margin: 0 0 16px;
+    padding: 0;
+}
+.plan-turn {
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
+}
+.plan-turn:first-child {
+    border-top: none;
+}
+.plan-who {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-2);
+    margin-bottom: 4px;
+}
+.plan-turn.you .plan-text {
+    color: var(--ink-2);
+}
+.plan-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    line-height: 1.5;
+}
+.plan-tools {
+    font-size: 12px;
+    color: var(--ink-2);
+    margin-bottom: 6px;
+}
+.plan-tools ul {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    overflow-wrap: anywhere;
+}
+.plan-error {
+    color: var(--critical-text);
+    font-size: 13px;
+    margin: 6px 0 0;
+}
+.plan-drafts {
+    display: grid;
+    gap: 12px;
+    margin-top: 12px;
+}
+.draft {
+    margin: 0;
+}
+.draft-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    font-size: 12px;
+}
+.draft-head .link-button {
+    margin-left: auto;
+}
+.draft-title {
+    font-size: 15px;
+    margin: 8px 0;
+}
+.draft-body {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: inherit;
+    font-size: 13px;
+    color: var(--ink-2);
+    margin: 0;
+    max-height: 320px;
+    overflow-y: auto;
+}
+.draft-title-input,
+.draft-body-input,
+.plan-input textarea {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+    margin-top: 8px;
+}
+.draft-body-input {
+    font-size: 13px;
+}
+.plan-input {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+    position: sticky;
+    bottom: 0;
+    padding: 12px 0;
+    background: var(--page);
+}
+.plan-input textarea {
+    margin: 0;
+    resize: vertical;
+}

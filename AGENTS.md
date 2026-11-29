@@ -127,9 +127,10 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   below it the escape rate per day or week of the merge, and the escapes with their evidence),
   `/evals/<project>/evals` (#5: each judge's pass rate, its agreement with the hand labels, pass
   rates by week of the merge, the failed judgments with their reasoning), `/auth/login`,
-  `/auth/callback` and `/auth/logout` (#38, sign in, below; the callback returns to `/`) and
-  `/about` (How to
-  read this: the data's source, the glossary, adding a project). Every Evals page opens with
+  `/auth/callback` and `/auth/logout` (#38, sign in, below; the callback returns to `/`),
+  `/plan` (#44: Plan with Claude, owner only; the browser streams from the bridge on the Mac
+  mini at `NEXT_PUBLIC_BRIDGE_URL`, never the server; see `bridge/README.md`) and `/about`
+  (About: the data's source, the glossary, adding a project). Every Evals page opens with
   the Project menu (`components/project-picker.tsx`, from `app/evals/layout.tsx`; its links and
   the All table's sort are `lib/evals-nav.mjs`): a project keeps the current tab, All goes to
   `/evals`. Every read in `lib/data.ts` filters on the project (except `board_items`, which
