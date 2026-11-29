@@ -154,7 +154,8 @@ node scripts/projects.mjs add my-app --repo me/my-app --workflows claude,review 
     [--agent-pr-label agent-pr] [--ci ci] [--deploy cd] [--e2e e2e] [--dry-run]
 npm run collect -- --dry-run --limit 10   # read GitHub, build rows, write nothing
 npm run collect [-- --project my-app]     # a project's first run backfills it; later runs add only new data
-npm test                                  # unit tests (node:test, no dependencies)```
+npm test                                  # unit tests (node:test, no dependencies)
+```
 
 For each active project, the collector reads its repo with `GITHUB_TOKEN` or your `gh` login:
 every job of its agent workflows whose `claude-code-action` step ran becomes a `runs` row with
