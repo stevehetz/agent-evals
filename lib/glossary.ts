@@ -16,7 +16,7 @@ export const GLOSSARY = {
         term: 'Project',
         group: 'Basics',
         definition:
-            'A GitHub repo whose agents are Claude Code running in GitHub Actions. Every number in the app belongs to one project.'
+            'A GitHub repo whose agents are Claude Code running in GitHub Actions. Every number under Evals belongs to one project; the Project menu at the top of each Evals page switches between them.'
     },
     agent: {
         term: 'Agent',

@@ -19,7 +19,7 @@ const RANGES = [
     { days: 0, label: 'All' }
 ];
 
-type Props = PageProps<'/p/[project]/signal'>;
+type Props = PageProps<'/evals/[project]/signal'>;
 
 export default function SignalPage({ params, searchParams }: Props) {
     return (

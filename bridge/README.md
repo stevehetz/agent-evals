@@ -14,7 +14,9 @@ browser (on the tailnet) ──HTTPS──▶ tailscale serve :8443 ──▶ 12
   come from an allowed origin (`https://console.stevehetzel.com`, `http://localhost:3000`).
 - **Claude can only read.** Each turn runs `claude -p` in the repo's checkout with the tools
   Read, Grep, Glob and Bash, `--permission-mode dontAsk` (anything not allowed is denied, never
-  asked), no user/project settings and no MCP servers. Bash runs only `gh issue list/view` and
+  asked), no user/project settings and no MCP servers. Read, Grep and Glob are allowed only in
+  that checkout (`./**`): files elsewhere on the Mac mini (`~/.ssh`, other projects) are denied
+  to the file tools and to shell reads. Bash runs only `gh issue list/view` and
   the read-only commands Claude Code allows by itself; writes (`touch`, redirects to files) are
   denied. Files that may hold secrets (`.env*`, `*.pem`, `*.key`, `config/`, `secrets/`,
   `.git/`) are denied to Read and to shell reads alike. Checked by hand on 2026-11-29.
