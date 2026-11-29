@@ -10,6 +10,8 @@ import {
     finished_at,
     label_badges,
     labels_of,
+    order_needs_you,
+    owner_pr_state,
     pr_of,
     relative_time,
     work_groups,
@@ -140,6 +142,13 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
     const summaries = board_summaries(all);
     const live = await read_live(rows);
     const stage_of = stages(rows, live);
+    // Needs you (#65): a PR waiting on the owner shows where it stands instead of its stage,
+    // ready to merge first
+    const owner_of = owner_states(live);
+    const needs_stage_of: StageOf = item => owner_of(item) ?? stage_of(item);
+    for (const g of groups) {
+        if (g.key === 'needs_you') g.rows = order_needs_you(g.rows, owner_of);
+    }
 
     if (!all.all_boards.length) {
         return <div className="card empty">No boards with items yet.</div>;
@@ -211,7 +220,7 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
                             rows={g.rows}
                             done={g.key === 'done'}
                             now={now}
-                            stage_of={stage_of}
+                            stage_of={g.key === 'needs_you' ? needs_stage_of : stage_of}
                         />
                     ) : (
                         <p className="muted">
@@ -277,6 +286,21 @@ function stages(rows: BoardItem[], live: LivePipeline): StageOf {
         const runs = runs_for(item, live.runs) as LiveRun[];
         const at = { kind: item.kind, state: item.state, labels };
         return pipeline_stage(at, { pr, ci, runs }) as Stage | null;
+    };
+}
+
+/**
+ * Where each PR waiting on the owner stands (#65): Ready to merge, In review, Changes requested
+ * or Checks failing, from its live labels and CI (else its row's labels); null for other rows.
+ */
+function owner_states(live: LivePipeline): StageOf {
+    return item => {
+        const fresh = item.repo && item.number ? live.prs[item.repo]?.[item.number] : undefined;
+        const state = owner_pr_state(item, {
+            labels: fresh?.labels ?? null,
+            ci: fresh?.ci ?? null
+        });
+        return state ? { ...state, detail: null, run: null } : null;
     };
 }
 
