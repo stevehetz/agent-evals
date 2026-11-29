@@ -145,7 +145,13 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   any, and the browser remembers only which is open (`agent-conversation`), so a reload keeps
   it. A message sent while Claude works is queued (pending, removable) and goes as the next
   turn, all queued at once (`take_queued`); the box grows from 2 lines to 10
-  (`composer_height`); both in `lib/agent-chat.mjs`. It's not part of the Next.js app or Vercel; pm2
+  (`composer_height`); both in `lib/agent-chat.mjs`. Like the CLI (#80): Esc stops a turn;
+  ↑ / ↓ in an empty box step through `history_list` (this conversation's messages, then the
+  ones this browser remembers, `agent-history`); a reply is `parts`, its text and steps in
+  the order they ran (`add_part`, the bridge stores the same), the steps shown inline; its
+  text renders as Markdown (`lib/markdown.mjs` parses to a tree, `components/markdown.tsx`
+  renders it, never raw HTML, links only http(s) and mailto); `/new`, `/resume` and `/clear`
+  (clears the view, the conversation goes on) are `COMMANDS`, listed when the box holds `/`. It's not part of the Next.js app or Vercel; pm2
   runs it as `console-bridge`. **`bridge/` is a held path**: it decides what runs on the Mac.
   Never loosen its tool lists or checks without the owner.
 
@@ -154,7 +160,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
   `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs`,
-  `agent-chat.mjs` and `auth.mjs` are pure (a
+  `agent-chat.mjs`, `markdown.mjs` and `auth.mjs` are pure (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
   trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
   and the slowest items; a merged PR and what followed it → its escape, and work items → the

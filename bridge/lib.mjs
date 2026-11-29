@@ -311,14 +311,27 @@ export function begin_turn(conv, prompt, now) {
         turns: [
             ...conv.turns,
             { role: 'you', text: prompt, at },
-            { role: 'claude', text: '', tools: [], drafts: [], error: null, cost_usd: null, at }
+            { role: 'claude', text: '', parts: [], drafts: [], error: null, cost_usd: null, at }
         ]
     };
 }
 
 /**
+ * A reply's parts with one more piece of Claude's text or one more step (`kind` 'text' or
+ * 'step'); text after text joins it, so the parts keep the order they ran in (the console's
+ * lib/agent-chat.mjs `add_part` reads them the same way).
+ */
+export function add_part(parts, kind, text) {
+    if (!text) return parts;
+    const last = parts[parts.length - 1];
+    if (kind === 'text' && last?.kind === 'text') return [...parts.slice(0, -1), { kind, text: last.text + text }];
+    return [...parts, { kind, text }];
+}
+
+/**
  * A conversation with one of the events the bridge streams to the console recorded in its last
- * turn, Claude's reply; the session id is kept for the next `--resume`.
+ * turn, Claude's reply: its whole `text`, and its `parts`, the text and the steps in the order
+ * they ran; the session id is kept for the next `--resume`.
  */
 export function record_event(conv, event) {
     let next = conv;
@@ -328,14 +341,18 @@ export function record_event(conv, event) {
     const last = next.turns[next.turns.length - 1];
     if (!last || last.role !== 'claude') return next;
     let t = last;
-    if (event.type === 'text') t = { ...t, text: t.text + event.delta };
-    else if (event.type === 'tool') t = { ...t, tools: [...t.tools, `${event.name} ${event.detail}`.trim()] };
-    else if (event.type === 'denied') t = { ...t, tools: [...t.tools, `${event.name}: not allowed`] };
+    const parts = Array.isArray(t.parts) ? t.parts : [];
+    if (event.type === 'text') t = { ...t, text: t.text + event.delta, parts: add_part(parts, 'text', event.delta) };
+    else if (event.type === 'tool') t = { ...t, parts: add_part(parts, 'step', `${event.name} ${event.detail}`.trim()) };
+    else if (event.type === 'denied') t = { ...t, parts: add_part(parts, 'step', `${event.name}: not allowed`) };
     else if (event.type === 'drafts') t = { ...t, drafts: event.drafts };
     else if (event.type === 'result') {
+        // The result's text is the whole reply; it becomes a part only when none streamed
+        const streamed = parts.some(p => p.kind === 'text');
         t = {
             ...t,
             text: event.text || t.text,
+            parts: streamed ? parts : add_part(parts, 'text', event.text || ''),
             error: event.is_error ? 'Claude stopped with an error' : t.error,
             cost_usd: event.cost_usd ?? null
         };

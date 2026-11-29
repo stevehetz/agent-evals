@@ -76,7 +76,11 @@ npm run dev        # http://localhost:3000
   conversation is kept by the bridge, next to the Claude session it resumes: **Conversations**
   lists them (newest first) and opens and continues any of them, and a reload brings back the
   open one. A message sent while Claude works waits as pending and goes as the next turn; the
-  message box grows with the text up to about 10 lines (#80).
+  message box grows with the text up to about 10 lines. Like the Claude Code CLI, **Esc** stops
+  a turn, **↑ / ↓** in an empty box recall earlier messages (this conversation's, then older
+  ones this browser remembers), Claude's steps show inline between its text as they run,
+  replies render as Markdown (never raw HTML), and `/new`, `/resume` and `/clear` work in the
+  box (typing `/` lists them) (#80).
 
 - **About** (`/about`, linked from the header): what agent-console is, where the data
   comes from, how a project is added, and a glossary of every term. Each project page opens

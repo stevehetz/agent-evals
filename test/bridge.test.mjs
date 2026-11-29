@@ -263,7 +263,12 @@ test('a conversation records its turns and session from the events (#80)', () =>
     const reply = c.turns[1];
     assert.equal(c.session_id, 'S2');
     assert.equal(reply.text, 'Done.');
-    assert.deepEqual(reply.tools, ['Read /a', 'Bash: not allowed']);
+    // The text and steps keep the order they ran in
+    assert.deepEqual(reply.parts, [
+        { kind: 'text', text: 'Looking' },
+        { kind: 'step', text: 'Read /a' },
+        { kind: 'step', text: 'Bash: not allowed' }
+    ]);
     assert.equal(reply.drafts.length, 1);
     assert.equal(reply.cost_usd, 0.01);
     assert.equal(reply.error, null);
@@ -276,6 +281,14 @@ test('a conversation records its turns and session from the events (#80)', () =>
     // Nothing to record into before a turn begins
     const fresh = new_conversation(ID, t0);
     assert.equal(record_event(fresh, { type: 'text', delta: 'x' }), fresh);
+    // A result whose text never streamed becomes the reply's text part, after the steps
+    let quiet = begin_turn(fresh, 'Hi', t0);
+    quiet = record_event(quiet, { type: 'tool', name: 'Grep', detail: '"x"' });
+    quiet = record_event(quiet, { type: 'result', text: 'Found it.', is_error: false });
+    assert.deepEqual(quiet.turns[1].parts, [
+        { kind: 'step', text: 'Grep "x"' },
+        { kind: 'text', text: 'Found it.' }
+    ]);
 });
 
 test('parse_conversation reads a stored file back, or null', () => {

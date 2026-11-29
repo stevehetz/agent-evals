@@ -10,17 +10,27 @@
 // /conversations, GET /conversations/<id>); this browser only remembers which one is open, so a
 // reload brings it back. A message sent while Claude works waits as pending and goes as the
 // next turn (lib/agent-chat.mjs).
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+//
+// Like the Claude Code CLI: Esc stops a turn, ↑ / ↓ in an empty box recall earlier messages,
+// Claude's steps show inline between its text as they run, replies render as Markdown
+// (components/markdown.tsx, never raw HTML), and /new, /resume and /clear work in the box.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
     apply_event,
     composer_height,
     conversation_turns,
     conversation_when,
+    history_list,
     parse_conversation_list,
+    recall_step,
+    remember,
+    slash_command,
+    slash_matches,
     take_queued,
     unqueue
 } from '@/lib/agent-chat.mjs';
 import { sse_parser, visible_text } from '@/lib/plan-stream.mjs';
+import { Markdown } from './markdown';
 
 interface Draft {
     repo: string | null;
@@ -29,10 +39,16 @@ interface Draft {
     body: string;
 }
 
+interface Part {
+    kind: 'text' | 'step';
+    text: string;
+}
+
 interface Turn {
     role: 'you' | 'claude';
     text: string;
-    tools: string[];
+    // Claude's text and steps in the order they ran
+    parts: Part[];
     drafts: Draft[];
     error?: string;
     done: boolean;
@@ -58,6 +74,22 @@ function save_open(id: string | null) {
     try {
         if (id) window.localStorage.setItem(OPEN_KEY, id);
         else window.localStorage.removeItem(OPEN_KEY);
+    } catch {}
+}
+
+/** The owner's messages this browser remembers for ↑ / ↓ (older conversations' too), newest first. */
+const HISTORY_KEY = 'agent-history';
+function load_history(): string[] {
+    try {
+        const v = JSON.parse(window.localStorage.getItem(HISTORY_KEY) || '[]');
+        return remember(Array.isArray(v) ? v : [], '');
+    } catch {
+        return [];
+    }
+}
+function save_history(text: string) {
+    try {
+        window.localStorage.setItem(HISTORY_KEY, JSON.stringify(remember(load_history(), text)));
     } catch {}
 }
 
@@ -89,6 +121,10 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
     const list = useRef<HTMLOListElement | null>(null);
     const box = useRef<HTMLTextAreaElement | null>(null);
     const restored = useRef(false);
+    // ↑ / ↓: the messages being stepped through and which one is in the box (-1: none)
+    const recall = useRef<{ list: string[]; index: number }>({ list: [], index: -1 });
+    // The slash command picked in the list that `/` opens
+    const [pick, setPick] = useState(0);
 
     useEffect(() => {
         const c = new AbortController();
@@ -216,8 +252,8 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
         setRunning(true);
         setTurns(all => [
             ...all,
-            { role: 'you', text, tools: [], drafts: [], done: true },
-            { role: 'claude', text: '', tools: [], drafts: [], done: false }
+            { role: 'you', text, parts: [], drafts: [], done: true },
+            { role: 'claude', text: '', parts: [], drafts: [], done: false }
         ]);
         const c = new AbortController();
         abort.current = c;
@@ -277,8 +313,89 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
         const text = prompt.trim();
         if (!text) return;
         setPrompt('');
+        recall.current = { list: [], index: -1 };
+        const command = slash_command(text);
+        if (command) return run_command(command);
+        save_history(text);
         if (running) setQueued([...queued.current, text]);
         else void run(text);
+    }
+
+    function run_command(name: string) {
+        setPrompt('');
+        setPick(0);
+        if (name === '/new') reset();
+        else if (name === '/resume') void open_list();
+        else if (name === '/clear') {
+            // Clears what's showing; the conversation goes on (a reload shows it all again).
+            // A reply still coming stays, with the message it answers.
+            setTurns(all => (abort.current ? all.slice(-2) : []));
+        }
+    }
+
+    /** ↑ / ↓ in the box: the earlier messages, while the box is empty or shows one of them. */
+    function step_history(up: boolean): boolean {
+        const r = recall.current;
+        const browsing = r.index >= 0 && prompt === r.list[r.index];
+        if (!browsing && prompt !== '') return false;
+        if (!browsing) {
+            const mine = turns.filter(t => t.role === 'you').map(t => t.text);
+            recall.current = { list: history_list(mine, load_history()), index: -1 };
+        }
+        const next = recall_step(recall.current.list, recall.current.index, up);
+        if (next.text === null) return browsing;
+        recall.current = { ...recall.current, index: next.index };
+        setPrompt(next.text);
+        return true;
+    }
+
+    /** Esc anywhere in the chat stops a running turn, as Stop does. */
+    function stop_on_esc(e: KeyboardEvent<HTMLDivElement>) {
+        if (e.key !== 'Escape' || !running || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        abort.current?.abort();
+    }
+
+    function on_key(e: KeyboardEvent<HTMLTextAreaElement>) {
+        if (e.nativeEvent.isComposing) return;
+        const matches = slash_matches(prompt);
+        if (e.key === 'Escape') {
+            // A running turn is stopped by the chat's own Esc (stop_on_esc); else Esc closes the
+            // command list
+            if (!running && matches.length) {
+                e.preventDefault();
+                setPrompt('');
+            }
+            return;
+        }
+        if (matches.length) {
+            const at = Math.min(pick, matches.length - 1);
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                e.preventDefault();
+                const n = matches.length;
+                setPick((at + (e.key === 'ArrowUp' ? n - 1 : 1)) % n);
+                return;
+            }
+            if (e.key === 'Tab') {
+                e.preventDefault();
+                setPrompt(matches[at].name);
+                return;
+            }
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                run_command(matches[at].name);
+                return;
+            }
+        }
+        if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+            if (step_history(e.key === 'ArrowUp')) e.preventDefault();
+            return;
+        }
+        // Enter sends; Shift+Enter is a new line
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            send();
+        }
     }
 
     async function open_list() {
@@ -390,8 +507,11 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
         );
     }
 
+    const commands = slash_matches(prompt);
+    const picked = Math.min(pick, Math.max(commands.length - 1, 0));
+
     return (
-        <div className="agent-chat">
+        <div className="agent-chat" onKeyDown={stop_on_esc}>
             <ol className="plan-turns" ref={list}>
                 {turns.length === 0 && (
                     <li className="agent-welcome">
@@ -404,30 +524,29 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                 )}
                 {turns.map((t, i) => (
                     <li key={i} className={`plan-turn ${t.role}`}>
-                        {t.role === 'claude' && <div className="plan-who">Claude</div>}
-                        {t.tools.length > 0 && (
-                            <details className="plan-tools">
-                                <summary>
-                                    {t.tools.length} step{t.tools.length === 1 ? '' : 's'}
-                                    {!t.done ? '…' : ''}
-                                </summary>
-                                <ul>
-                                    {t.tools.map((x, j) => (
-                                        <li key={j}>{x}</li>
-                                    ))}
-                                </ul>
-                            </details>
-                        )}
-                        {visible_text(t.text) ? (
-                            <div className="plan-text">{visible_text(t.text)}</div>
+                        {t.role === 'you' ? (
+                            <div className="plan-text">{t.text}</div>
                         ) : (
-                            !t.done && (
-                                <div className="plan-thinking" role="status" aria-label="Thinking">
-                                    <span />
-                                    <span />
-                                    <span />
-                                </div>
-                            )
+                            <div className="plan-reply">
+                                <div className="plan-who">Claude</div>
+                                {/* Its text and steps in the order they ran, as they stream */}
+                                {t.parts.map((p, j) =>
+                                    p.kind === 'step' ? (
+                                        <div key={j} className="plan-step">
+                                            {p.text}
+                                        </div>
+                                    ) : visible_text(p.text) ? (
+                                        <Markdown key={j} text={visible_text(p.text)} />
+                                    ) : null
+                                )}
+                                {!t.done && (
+                                    <div className="plan-thinking" role="status" aria-label="Thinking">
+                                        <span />
+                                        <span />
+                                        <span />
+                                    </div>
+                                )}
+                            </div>
                         )}
                         {t.error && <p className="plan-error">{t.error}</p>}
                         {t.drafts.length > 0 && (
@@ -459,18 +578,34 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                     send();
                 }}
             >
+                {commands.length > 0 && (
+                    <ul className="agent-commands" id="agent-commands" role="listbox" aria-label="Commands">
+                        {commands.map((c, j) => (
+                            <li key={c.name} role="option" aria-selected={j === picked}>
+                                <button
+                                    type="button"
+                                    className={j === picked ? 'current' : undefined}
+                                    onMouseDown={e => e.preventDefault()}
+                                    onClick={() => run_command(c.name)}
+                                >
+                                    <span className="agent-command-name">{c.name}</span>
+                                    <span className="agent-command-hint">{c.hint}</span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
                 <div className="agent-composer">
                     <textarea
                         ref={box}
                         value={prompt}
-                        onChange={e => setPrompt(e.target.value)}
-                        onKeyDown={e => {
-                            // Enter sends; Shift+Enter is a new line
-                            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                                e.preventDefault();
-                                send();
-                            }
+                        onChange={e => {
+                            setPrompt(e.target.value);
+                            setPick(0);
                         }}
+                        onKeyDown={on_key}
+                        aria-autocomplete="list"
+                        aria-controls={commands.length ? 'agent-commands' : undefined}
                         placeholder={
                             running
                                 ? 'Claude is working; what you send goes next'
@@ -487,7 +622,7 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                             type="button"
                             className="agent-send"
                             aria-label="Stop"
-                            title="Stop this turn"
+                            title="Stop this turn (Esc)"
                             onClick={() => abort.current?.abort()}
                         >
                             <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
@@ -525,7 +660,8 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                         </button>
                     </span>
                     <span className="agent-keys">
-                        <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line
+                        <kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · <kbd>Esc</kbd> stop ·{' '}
+                        <kbd>↑</kbd> history · <kbd>/</kbd> commands
                     </span>
                 </div>
             </form>

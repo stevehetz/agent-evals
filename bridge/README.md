@@ -50,8 +50,11 @@ browser (on the tailnet) ──HTTPS──▶ tailscale serve :8443 ──▶ 12
 - `GET /conversations` → `{ conversations: [{ id, title, created_at, updated_at, messages }] }`,
   the newest activity first (200 at most).
 - `GET /conversations/<id>` → the whole conversation: `{ id, title, created_at, updated_at,
-  session_id, turns: [{ role: 'you', text, at } | { role: 'claude', text, tools, drafts, error,
-  cost_usd, at }] }`; 404 when there's none.
+  session_id, turns: [{ role: 'you', text, at } | { role: 'claude', text, parts, drafts, error,
+  cost_usd, at }] }`; 404 when there's none. A reply's `parts` are its text and its steps in
+  the order they ran (`[{ kind: 'text' | 'step', text }]`, text after text joined), so the
+  panel shows the steps between the text; `text` is the whole reply. Conversations kept
+  before `parts` have `tools` (the steps) instead, and the panel shows those before the text.
 - `POST /plan` with `{ "prompt": "...", "conversation_id"?: "<uuid>", "session_id"?: "<uuid>" }`
   (a `repo` is ignored): a `conversation_id` continues that conversation, resuming its session
   (404 when there's none); without one a new conversation starts (resuming `session_id` when

@@ -1153,15 +1153,104 @@ a.pager-link:hover {
     font-size: 14px;
     line-height: 1.5;
 }
-.plan-tools {
+/* Claude's steps (#80), inline between its text in the order they ran */
+.plan-step {
+    position: relative;
+    margin: 4px 0;
+    padding-left: 14px;
+    font-family: var(--font-mono, ui-monospace, monospace);
     font-size: 12px;
     color: var(--ink-2);
-    margin-bottom: 6px;
-}
-.plan-tools ul {
-    margin: 4px 0 0;
-    padding-left: 18px;
     overflow-wrap: anywhere;
+}
+.plan-step::before {
+    content: '⏺';
+    position: absolute;
+    left: 0;
+    font-size: 8px;
+    line-height: 18px;
+    color: var(--accent);
+}
+/* A reply's Markdown (#80, components/markdown.tsx) */
+.plan-text.md {
+    white-space: normal;
+}
+.md > :first-child {
+    margin-top: 0;
+}
+.md > :last-child {
+    margin-bottom: 0;
+}
+.md p,
+.md ul,
+.md ol,
+.md pre,
+.md blockquote,
+.md .md-table {
+    margin: 6px 0;
+}
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+    margin: 10px 0 4px;
+    font-size: 14px;
+    font-weight: 600;
+}
+.md ul,
+.md ol {
+    padding-left: 20px;
+}
+.md li + li {
+    margin-top: 2px;
+}
+.md li > ul,
+.md li > ol {
+    margin: 2px 0;
+}
+.md code {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 12.5px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--hover);
+}
+.md pre {
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--hover);
+    overflow-x: auto;
+    white-space: pre;
+}
+.md pre code {
+    padding: 0;
+    background: none;
+}
+.md blockquote {
+    padding-left: 10px;
+    border-left: 3px solid var(--border);
+    color: var(--ink-2);
+}
+.md hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 10px 0;
+}
+.md a {
+    color: var(--accent);
+}
+.md .md-table {
+    overflow-x: auto;
+}
+.md table {
+    border-collapse: collapse;
+    font-size: 13px;
+}
+.md th,
+.md td {
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    text-align: left;
 }
 .plan-error {
     color: var(--critical-text);
@@ -1528,6 +1617,41 @@ a.pager-link:hover {
 }
 .agent-list-meta {
     font-size: 12px;
+    color: var(--ink-2);
+}
+/* The slash commands (#80), listed above the box while it holds `/` */
+.agent-commands {
+    list-style: none;
+    margin: 0 0 6px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+}
+.agent-commands button {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    width: 100%;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--ink);
+    text-align: left;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+.agent-commands button:hover,
+.agent-commands button.current {
+    background: var(--hover);
+}
+.agent-command-name {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-weight: 600;
+}
+.agent-command-hint {
     color: var(--ink-2);
 }
 .agent-keys kbd {
