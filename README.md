@@ -76,6 +76,34 @@ npm run dev        # http://localhost:3000
 
 It reads InvokeDB on the server only (the key is never sent to the browser).
 
+### Signing in (#38)
+
+The app is public and read-only. The owner can **Sign in** with GitHub (in the header) so the
+app may later act for them; nothing writes yet. Only the login in `OWNER_LOGIN` gets a session;
+anyone else is sent back to Work with a short notice and keeps the read-only view. The session
+is a cookie holding the login and the GitHub token, encrypted (AES-GCM, key from
+`AUTH_SECRET`), httpOnly, Secure, SameSite=Lax, for 7 days. The token stays on the server.
+
+| Env var                | What                                                          |
+| ---------------------- | ------------------------------------------------------------- |
+| `GITHUB_CLIENT_ID`     | the GitHub OAuth App's client ID                              |
+| `GITHUB_CLIENT_SECRET` | its client secret                                             |
+| `AUTH_SECRET`          | at least 32 characters, e.g. `openssl rand -base64 32`        |
+| `OWNER_LOGIN`          | the one GitHub login that may sign in (default `stevehetzl`)  |
+
+Without the first three, there's no Sign in link and the app works as before. One-time setup:
+
+1. GitHub → Settings → Developer settings → **OAuth Apps** → New: homepage
+   `https://console.stevehetzel.com`, callback URL
+   `https://console.stevehetzel.com/auth/callback`. Generate a client secret. Sign in on
+   that host: the `redirect_uri` is built from the request's host, and GitHub refuses one
+   from the old `agent-evals-app.vercel.app`.
+2. In the Vercel project `agent-console` (Settings → Environment Variables, Production): the four
+   vars above, then redeploy. Previews have other hosts, which the OAuth App's callback won't
+   accept, so leave them out of Preview.
+3. Locally: a second OAuth App with callback `http://localhost:3000/auth/callback` and its
+   vars in `.env.local`.
+
 ## Setup
 
 Put `INVOKEDB_API_KEY` (a read-write key for all tables) in `.env.local`, then make the tables:
