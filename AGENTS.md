@@ -75,6 +75,13 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   table grouped Needs you / In Progress / Todo / Done (an item in Needs you isn't repeated;
   Done newest first, 10 rows unless `?done=all`), labels coloured by `label_tone`. It's read-only
   (owner's call, 2026-11-29); this app is meant to become the pipeline's console.
+- **The bridge** (#43, `bridge/`, read `bridge/README.md`): a small Node service on the owner's
+  Mac mini that runs `claude -p` (the owner's Claude subscription) for the **Plan with Claude**
+  panel (#44), reachable only over the owner's Tailscale (`tailscale serve`, port 8443) and
+  only for `BRIDGE_OWNER`. Claude gets read-only tools (no writes, no secret files) and returns
+  draft issues; the console files them (#45). It's not part of the Next.js app or Vercel; pm2
+  runs it as `console-bridge`. **`bridge/` is a held path**: it decides what runs on the Mac.
+  Never loosen its tool lists or checks without the owner.
 
 ## Code
 
