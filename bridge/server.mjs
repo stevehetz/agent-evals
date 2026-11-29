@@ -96,22 +96,36 @@ const server = http.createServer(async (req, res) => {
     const started = Date.now();
     const child = spawn(CLAUDE, claude_args(plan, s, SYSTEM_PROMPT), {
         cwd: plan.cwd,
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: ['pipe', 'pipe', 'pipe'],
         env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: 'bridge' }
     });
+    // The prompt goes on stdin, never as an argument (claude_args says why)
+    child.stdin.on('error', () => {});
+    child.stdin.end(plan.prompt);
+
+    // The response ends once (finish); the bridge is free again only when claude has exited
     let finished = false;
+    let kill_timer = null;
+    const write = event => {
+        if (!finished && !res.writableEnded) res.write(sse(event));
+    };
     const finish = () => {
         if (finished) return;
         finished = true;
-        busy = false;
         clearTimeout(timer);
-        if (!child.killed && child.exitCode === null) child.kill('SIGTERM');
-        res.end();
+        if (child.exitCode === null && child.signalCode === null) {
+            child.kill('SIGTERM');
+            // A claude that doesn't stop within 5 s is killed
+            kill_timer = setTimeout(() => child.kill('SIGKILL'), 5000);
+        }
+        if (!res.writableEnded) res.end();
     };
     const timer = setTimeout(() => {
-        res.write(sse({ type: 'error', message: `stopped after ${s.timeout_ms / 1000} s` }));
+        write({ type: 'error', message: `stopped after ${s.timeout_ms / 1000} s` });
         finish();
     }, s.timeout_ms);
+    // A write to a response the browser has dropped must not crash the bridge
+    res.on('error', () => {});
     // The browser went away (closed the tab, "stop"): stop Claude too
     res.on('close', finish);
 
@@ -126,26 +140,30 @@ const server = http.createServer(async (req, res) => {
             buffer = buffer.slice(nl + 1);
             for (const event of stream_events(line)) {
                 if (event.type === 'result') {
-                    res.write(sse({ type: 'drafts', drafts: extract_drafts(event.text) }));
+                    write({ type: 'drafts', drafts: extract_drafts(event.text) });
                 }
-                res.write(sse(event));
+                write(event);
             }
         }
     });
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', c => (stderr = (stderr + c).slice(-2000)));
     child.on('error', e => {
-        res.write(sse({ type: 'error', message: `couldn't start claude: ${e.message}` }));
+        // claude couldn't start, so there's no close to wait for
+        write({ type: 'error', message: `couldn't start claude: ${e.message}` });
         finish();
+        busy = false;
     });
-    child.on('close', code => {
-        if (code !== 0 && !finished) {
-            res.write(sse({ type: 'error', message: `claude exited with ${code}`, detail: stderr }));
+    child.on('close', (code, signal) => {
+        if (code !== 0) {
+            write({ type: 'error', message: `claude exited with ${code ?? signal}`, detail: stderr });
         }
         console.log(
-            `${new Date().toISOString()} plan ${plan.repo} ${plan.session_id ? 'resume' : 'new'}: exit ${code} in ${Math.round((Date.now() - started) / 1000)} s`
+            `${new Date().toISOString()} plan ${plan.repo} ${plan.session_id ? 'resume' : 'new'}: exit ${code ?? signal} in ${Math.round((Date.now() - started) / 1000)} s`
         );
+        clearTimeout(kill_timer);
         finish();
+        busy = false;
     });
 });
 

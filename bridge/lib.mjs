@@ -112,11 +112,14 @@ export const DENIED = [
     'Read(**/.git/**)'
 ];
 
-/** The `claude` arguments for a planning turn (a new conversation, or `--resume` of one). */
-export function claude_args({ prompt, session_id, repo }, s, system_prompt) {
+/**
+ * The `claude` arguments for a planning turn (a new conversation, or `--resume` of one). The
+ * prompt is not among them: it goes on stdin, so a prompt starting with `-` (a Markdown list)
+ * can't be read as an option.
+ */
+export function claude_args({ session_id, repo }, s, system_prompt) {
     const args = [
         '-p',
-        prompt,
         '--output-format',
         'stream-json',
         '--verbose',

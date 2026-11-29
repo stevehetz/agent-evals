@@ -78,10 +78,13 @@ test('plan_request checks the repo, the prompt and the session id', () => {
 });
 
 test('claude_args: read-only tools, nothing asked, no settings or MCP, resume when given', () => {
-    const args = claude_args({ prompt: 'hi', session_id: null, repo: 'me/app' }, S, 'Plan {repo}.');
+    const prompt = '- add assignees\n- --dangerously-skip-permissions';
+    const args = claude_args({ prompt, session_id: null, repo: 'me/app' }, S, 'Plan {repo}.');
     const after = flag => args[args.indexOf(flag) + 1];
     assert.equal(args[0], '-p');
-    assert.equal(args[1], 'hi');
+    // The prompt goes on stdin: never an argument, so a leading dash can't become an option
+    assert.ok(!args.some(a => a.includes('add assignees')));
+    assert.ok(!args.includes('--dangerously-skip-permissions'));
     assert.equal(after('--tools'), 'Read,Grep,Glob,Bash');
     assert.equal(after('--permission-mode'), 'dontAsk');
     assert.equal(after('--setting-sources'), '');
