@@ -95,7 +95,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   page says live runs are off and the stages come from the hourly labels; a repo GitHub won't
   read is named and falls back the same way.
 - **Sign in** (#38, `lib/auth.mjs` pure and tested, `lib/session.ts` `server-only`, routes
-  `app/auth/{login,callback,logout}`, the header's `components/account.tsx`): a hand-written
+  `app/auth/{login,callback,logout}`, the header's `components/account.tsx`: for the owner the
+  Agent button, then the login as a menu holding Sign out, `components/account-menu.tsx`, #71): a hand-written
   GitHub OAuth flow, scope `public_repo`, with a random `state` in a 10-minute httpOnly cookie.
   Only `OWNER_LOGIN` (default `stevehetzl`) gets a session: a cookie with the login and token,
   AES-GCM-sealed (key: SHA-256 of `AUTH_SECRET`) with its expiry inside, httpOnly, Secure,
@@ -108,8 +109,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `https://console.stevehetzel.com/auth/callback` (README, "Signing in"), so sign in there;
   from the old `agent-evals-app.vercel.app` host GitHub refuses the `redirect_uri`.
 - **The bridge** (#43, `bridge/`, read `bridge/README.md`): a small Node service on the owner's
-  Mac mini that runs `claude -p` (the owner's Claude subscription) for the **Agent** panel on
-  Work (#44, #63), reachable only over the owner's Tailscale (`tailscale serve`, port 8443) and
+  Mac mini that runs `claude -p` (the owner's Claude subscription) for the **Agent** panel
+  (#44, #63; in the header on every page since #71), reachable only over the owner's Tailscale (`tailscale serve`, port 8443) and
   only for `BRIDGE_OWNER`. Claude gets read-only tools over the four repos' checkouts (no
   writes, no secret files), works out the repo from the request, and returns draft issues
   naming their repo; the console files them (#45). It's not part of the Next.js app or Vercel; pm2
@@ -140,11 +141,12 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `server-only`: the key must never reach the browser, and nothing named `NEXT_PUBLIC_*` holds
   it. Client components (`'use client'`) get plain data only (no functions as props).
 - Routes (#49; nav: Work · Evals · About): `/` is Work (#30: every board of the owner,
-  read-only, below; for the signed-in owner an **Agent** button beside the board filter opens a
-  floating, draggable, resizable chat with Claude on the Mac mini, #63:
+  read-only, below). For the signed-in owner, an **Agent** button in the header (every page,
+  left of the login menu, #71) opens a floating, draggable, resizable chat with Claude on the
+  Mac mini, #63 (its title bar shows whether the bridge answers):
   `components/agent-panel.tsx`, its geometry `lib/agent-panel.mjs`, the chat
   `components/agent-chat.tsx`; the browser streams from the bridge at `NEXT_PUBLIC_BRIDGE_URL`,
-  never the server; see `bridge/README.md`); `/evals` is Evals' All (every project in one table: runs, cost,
+  never the server; see `bridge/README.md`. `/evals` is Evals' All (every project in one table: runs, cost,
   success, last run over 30 days, sortable by `?sort=&dir=`); `/evals/<project>` (overview,
   with the project's description), `/evals/<project>/runs`, `/evals/<project>/runs/<run_id>`,
   `/evals/<project>/signal` (time to signal; CI and the review run

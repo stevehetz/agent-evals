@@ -20,9 +20,6 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
                             agent-console
                         </Link>
                         <Nav />
-                        <a className="source" href="https://github.com/stevehetzl/agent-console">
-                            Source
-                        </a>
                         <Account />
                     </div>
                 </header>
