@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { BOARD_ITEMS_QUERY, BOARDS_QUERY, NEEDS_OWNER_QUERY } from '../lib/boards-fetch.mjs';
 import { LOCK_SETTLE_MS, one_per_item, read_sync, refresh_boards as refresh_real, SYNC_ID } from '../lib/boards-sync.mjs';
 import { LOCK_MS } from '../lib/boards.mjs';
+import { live_from_rows } from '../lib/live-copy.mjs';
 
 function issue(id, number) {
     return {
@@ -25,8 +26,11 @@ function issue(id, number) {
     };
 }
 
-/** A fake GitHub with one board holding `items`, or one that fails. */
-function fake_github(items, { fail = null } = {}) {
+/**
+ * A fake GitHub with one board holding `items`, or one that fails. Its REST answers (the live
+ * pipeline's reads, #81) come from `rest` by path, else an empty list.
+ */
+function fake_github(items, { fail = null, rest = {} } = {}) {
     let calls = 0;
     return {
         get calls() {
@@ -47,6 +51,14 @@ function fake_github(items, { fail = null } = {}) {
             }
             if (query === NEEDS_OWNER_QUERY) return { search: { nodes: [] } };
             throw new Error('unknown query');
+        },
+        async json(path) {
+            calls++;
+            if (fail) throw new Error(fail);
+            const answer = rest[path];
+            if (answer instanceof Error) throw answer;
+            if (answer) return structuredClone(answer);
+            return path.includes('/pulls') ? [] : { workflow_runs: [] };
         }
     };
 }
@@ -54,7 +66,7 @@ function fake_github(items, { fail = null } = {}) {
 /** A fake InvokeDB: tables in memory, `_id`s handed out, every write recorded. */
 function fake_db(tables = {}) {
     let next = 1;
-    const data = { board_items: [], board_sync: [], ...structuredClone(tables) };
+    const data = { board_items: [], board_sync: [], live_pipeline: [], ...structuredClone(tables) };
     const writes = [];
     return {
         data,
@@ -132,7 +144,14 @@ test('refresh_boards: the first refresh makes the sync row, writes the items and
     const db = fake_db();
     const gh = fake_github([issue('a', 1), issue('b', 2)]);
     const out = await refresh_boards({ gh, db, owners: ['stevehetzl'], now: clock() });
-    assert.deepEqual(out, { ran: true, rows: 2, inserted: 2, updated: 0, removed: 0 });
+    assert.deepEqual(out, {
+        ran: true,
+        rows: 2,
+        inserted: 2,
+        updated: 0,
+        removed: 0,
+        live: { runs: 0, failed: [], inserted: 1, updated: 0, removed: 0 }
+    });
     assert.equal(db.data.board_items.length, 2);
     const sync = await read_sync(db);
     assert.equal(sync.id, SYNC_ID);
@@ -152,7 +171,10 @@ test('refresh_boards: writes only what changed', async () => {
         force: true,
         now: clock(NOW + 1000)
     });
-    assert.deepEqual(out, { ran: true, rows: 2, inserted: 1, updated: 0, removed: 1 });
+    const { live, ...boards } = out;
+    assert.deepEqual(boards, { ran: true, rows: 2, inserted: 1, updated: 0, removed: 1 });
+    // Only the live copy's meta row (the read's time) changed
+    assert.deepEqual(live, { runs: 0, failed: [], inserted: 0, updated: 1, removed: 0 });
     assert.deepEqual(
         db.data.board_items.map(r => r.item_id).sort(),
         ['a', 'c']
@@ -201,4 +223,105 @@ test('refresh_boards: a read with no board items never wipes the stored ones', a
         /keeping them/
     );
     assert.equal(db.data.board_items.length, 1);
+});
+
+const REPO = 'stevehetzl/agent-console';
+const runs_path = status => `/repos/${REPO}/actions/runs?${status ? `status=${status}&` : ''}per_page=100`;
+const PULLS = `/repos/${REPO}/pulls?state=open&per_page=100`;
+const review_run = {
+    id: 901,
+    path: '.github/workflows/review.yml',
+    status: 'in_progress',
+    head_branch: '5-thing',
+    run_started_at: '2026-11-29T10:00:00Z',
+    html_url: 'https://github.com/x/runs/901',
+    pull_requests: [{ number: 7 }]
+};
+const ci_run = {
+    id: 902,
+    path: '.github/workflows/ci.yml',
+    status: 'completed',
+    conclusion: 'failure',
+    head_branch: '5-thing',
+    run_started_at: '2026-11-29T09:58:00Z'
+};
+const pull = { number: 7, head: { ref: '5-thing' }, labels: [{ name: 'agent-pr' }, { name: 'review-ok' }] };
+
+test('refresh_boards: copies the live runs and open PRs of the boards\' repos (#81)', async () => {
+    const db = fake_db();
+    const rest = {
+        [runs_path('in_progress')]: { workflow_runs: [review_run] },
+        [runs_path('')]: { workflow_runs: [review_run, ci_run] },
+        [PULLS]: [pull]
+    };
+    const out = await refresh_boards({ gh: fake_github([issue('a', 5)], { rest }), db, owners: ['x'], now: clock() });
+    assert.deepEqual(out.live, { runs: 1, failed: [], inserted: 3, updated: 0, removed: 0 });
+    const live = live_from_rows(db.data.live_pipeline, NOW);
+    assert.equal(live.enabled, true);
+    assert.deepEqual(live.runs, [
+        {
+            repo: REPO,
+            id: 901,
+            agent: 'review',
+            status: 'in_progress',
+            started_at: '2026-11-29T10:00:00Z',
+            url: 'https://github.com/x/runs/901',
+            pr: 7,
+            issue: 5
+        }
+    ]);
+    assert.deepEqual(live.prs[REPO][7], { number: 7, head: '5-thing', labels: ['agent-pr', 'review-ok'], ci: 'failure' });
+
+    // The run finished and CI passed: the run's row goes, the PR's CI is updated, nothing else
+    db.writes.length = 0;
+    const later = {
+        [runs_path('')]: {
+            workflow_runs: [{ ...ci_run, id: 903, conclusion: 'success', run_started_at: '2026-11-29T10:05:00Z' }]
+        },
+        [PULLS]: [pull]
+    };
+    const again = await refresh_boards({
+        gh: fake_github([issue('a', 5)], { rest: later }),
+        db,
+        owners: ['x'],
+        force: true,
+        now: clock(NOW + 60_000)
+    });
+    assert.deepEqual(again.live, { runs: 0, failed: [], inserted: 0, updated: 2, removed: 1 });
+    const now_live = live_from_rows(db.data.live_pipeline, NOW + 60_000);
+    assert.deepEqual(now_live.runs, []);
+    assert.equal(now_live.prs[REPO][7].ci, 'success');
+});
+
+test('refresh_boards: a repo GitHub won\'t read is copied as failed, and its PRs dropped', async () => {
+    const db = fake_db();
+    await refresh_boards({ gh: fake_github([issue('a', 5)], { rest: { [PULLS]: [pull] } }), db, owners: ['x'], now: clock() });
+    const out = await refresh_boards({
+        gh: fake_github([issue('a', 5)], { rest: { [PULLS]: new Error('HTTP 403') } }),
+        db,
+        owners: ['x'],
+        force: true,
+        now: clock(NOW + 1000)
+    });
+    assert.deepEqual(out.live.failed, [REPO]);
+    const live = live_from_rows(db.data.live_pipeline, NOW + 1000);
+    assert.deepEqual(live.failed, [REPO]);
+    assert.deepEqual(live.prs, {});
+});
+
+test('refresh_boards: a failed write of the live copy never fails the boards\' refresh', async () => {
+    const db = fake_db();
+    const insert = db.insert.bind(db);
+    db.insert = async (table, rows) => {
+        if (table === 'live_pipeline') throw new Error('HTTP 403: the key has no access to live_pipeline');
+        return insert(table, rows);
+    };
+    const out = await refresh_boards({ gh: fake_github([issue('a', 1)]), db, owners: ['x'], now: clock() });
+    assert.equal(out.ran, true);
+    assert.match(out.live_error, /no access to live_pipeline/);
+    assert.equal(db.data.board_items.length, 1);
+    const sync = await read_sync(db);
+    assert.equal(sync.fetched_at, NOW);
+    assert.equal(sync.error, '');
+    assert.equal(live_from_rows(db.data.live_pipeline, NOW).enabled, false);
 });

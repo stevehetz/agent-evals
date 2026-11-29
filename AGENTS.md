@@ -84,7 +84,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   **Mac mini's pinger** (`scripts/boards-pinger.mjs`, pm2 `console-pinger`) calls it every
   minute, so the copy stays current with nobody looking. Refreshing needs
   **`GITHUB_READ_TOKEN`** (below, shared with #50) and **`INVOKEDB_BOARDS_KEY`** (an InvokeDB
-  key, read-write on `board_items` and `board_sync` only) in Vercel; without them Work shows
+  key, read-write on `board_items`, `board_sync` and `live_pipeline` only) in Vercel; without them Work shows
   the copy it has, and a card when there's none. A GitHub error, a token without access or a
   rate limit (`boards_error_kind`) shows a card only when there's no copy to show; other pages
   don't read boards. Above the table `components/live-refresh.tsx` says
@@ -107,9 +107,17 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   Waiting on owner (saying which); an open PR (the row, or an issue's linked PR): CI failed →
   Fixing CI, `review-changes` → Revising, `review-ok` with CI passed (or unknown) → Ready to
   merge, else In review; an open issue whose PR merged → Merged; labelled `agent` → Queued;
-  else Not started. `lib/github-live.ts` reads it live, cached 30 s (`cacheLife`): per repo on
-  the boards, the `in_progress` and `queued` workflow runs, the recent runs (for each PR's
-  newest CI run, the project's `ci_workflow` or `ci`) and the open PRs (labels, head branch).
+  else Not started. **A copy in InvokeDB** (#81, `lib/live-copy.mjs`, like the boards' #77):
+  the boards' refresh (`refresh_boards`, under the same lock) also reads, per repo on the
+  boards, the `in_progress` and `queued` workflow runs, the recent runs (for each PR's newest CI
+  run, the project's `ci_workflow` or `ci`) and the open PRs (labels, head branch)
+  (`fetch_live`), and writes what changed (`diff_live`) into **`live_pipeline`**: a row per run
+  (`run:<repo>:<id>`), open PR (`pr:<repo>:<n>`) and repo GitHub wouldn't read
+  (`failed:<repo>`), and a `meta` row with the read's time. Its errors never fail the boards'
+  refresh (`live_error` in its answer). Work reads it with the boards (`board_items()` →
+  `live`, `live_from_rows`), so a load makes no GitHub call; with no copy, or one older than
+  `LIVE_MAX_AGE_MS` (3 min), the stages come from the labels. Durations tick from each run's
+  stored `started_at`.
   A run names its PR by its PR list or its head branch, and its issue by a `<issue>-<slug>`
   branch or, for implement (dispatched on `main`), `#N` in its title. The "Running now" strip
   above the table lists every such run (hidden when none). It needs **`GITHUB_READ_TOKEN`**
@@ -167,7 +175,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
   `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs`,
-  `agent-chat.mjs`, `admin-health.mjs` and `auth.mjs` are pure (a
+  `agent-chat.mjs`, `admin-health.mjs` and `auth.mjs` are pure (as are `live-copy.mjs`'s
+  `live_rows`, `live_from_rows` and `diff_live`) (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
   trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
   and the slowest items; a merged PR and what followed it → its escape, and work items → the
@@ -236,7 +245,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   (`agent-evals-vercel`; the read-write key stays in `.env.local` for the collector),
   `INVOKEDB_BASE`, `GITHUB_READ_TOKEN` (#50, #52: read-only GitHub for the Work page's
   boards and live stages, never `NEXT_PUBLIC_*`), and for the boards' copy (#77)
-  `INVOKEDB_BOARDS_KEY` (read-write on `board_items` and `board_sync` only) and
+  `INVOKEDB_BOARDS_KEY` (read-write on `board_items`, `board_sync` and `live_pipeline` only) and
   `BOARDS_REFRESH_SECRET` (the pinger's; the same value in the Mac mini's `.env.local`). Nothing in the repo configures Vercel; a new env var is added in the
   project's settings, then redeployed.
 - **Dates read back from InvokeDB** are ISO 8601 UTC with milliseconds since

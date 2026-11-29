@@ -89,8 +89,9 @@ stricter or looser. Rules in `lib/judges.mjs`; the page is `/evals/<project>/eva
   `board_items` + `board_sync`, refreshed from GitHub by `lib/boards-sync.mjs` on visits and
   by the Mac mini's pinger every minute; rules in `lib/boards.mjs`), with "Updated <n>s ago",
   a Refresh button and a refresh every 15 s while the tab is visible. Each open row has its pipeline stage (#50, `lib/pipeline-stage.mjs`),
-  and a "Running now" strip lists the agent runs in progress, both read live from GitHub
-  (`lib/github-live.ts`, cached 30 s) with `GITHUB_READ_TOKEN`, else from the labels alone.
+  and a "Running now" strip lists the agent runs in progress, both from InvokeDB's copy of the
+  live pipeline (#81, `live_pipeline`, written by the same refresh as the boards,
+  `lib/live-copy.mjs`), else (no copy, or one over 3 minutes old) from the labels alone.
   The start of this app becoming the pipeline's console; writing back to GitHub comes later,
   if at all.
 - **Sign in with GitHub** (#38): owner only (`OWNER_LOGIN`), an encrypted session cookie with
