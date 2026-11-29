@@ -82,8 +82,9 @@ stricter or looser. Rules in `lib/judges.mjs`; the page is `/p/<project>/evals`.
 - Readable without the jargon (#27): each project page opens with one line on what it answers,
   terms carry a tooltip with their definition, and `/about` (How to read this) explains the
   data and renders the glossary. Every definition lives in `lib/glossary.ts`.
-- **Work** (`/work`, #30, read-only): every board of the owner (one per repo) in Todo / In
-  Progress / Done, and what needs the owner, from `board_items` (rules in `lib/boards.mjs`).
+- **Work** (`/work`, #30, read-only): every board of the owner (one per repo) in one table
+  grouped Needs you / In Progress / Todo / Done (#36), from `board_items` (rules in
+  `lib/boards.mjs`).
   The start of this app becoming the pipeline's console; writing back to GitHub comes later,
   if at all.
 - A collector (a script, then a scheduled GitHub Action in this repo) pulls new runs since the

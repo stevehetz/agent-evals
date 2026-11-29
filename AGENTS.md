@@ -70,7 +70,9 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `BOARDS_GITHUB_TOKEN` (a repo secret in Actions), else the main token; a token without it
   makes the collect log "boards: skipped" and carry on. Columns: closed/merged or a Status
   naming done → Done (shown for 14 days), a Status naming progress → In Progress, else Todo.
-  Needs you: open items labelled `needs-owner`, `agent-stuck` or `you`. The page is read-only
+  Needs you: open items labelled `needs-owner`, `agent-stuck` or `you`. The page (#36) is one
+  table grouped Needs you / In Progress / Todo / Done (an item in Needs you isn't repeated;
+  Done newest first, 10 rows unless `?done=all`), labels coloured by `label_tone`. It's read-only
   (owner's call, 2026-11-29); this app is meant to become the pipeline's console.
 
 ## Code

@@ -2,14 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
     board_item_row,
+    board_summaries,
     board_url,
     can_replace,
     column_of,
     diff_rows,
+    label_badges,
+    label_tone,
     linked_pr,
     needs_owner_pr_row,
     needs_you,
+    pr_of,
     relative_time,
+    work_groups,
     work_view
 } from '../lib/boards.mjs';
 
@@ -318,4 +323,115 @@ test('board_url: the owner of its repos and the board number', () => {
         'https://github.com/users/stevehetzl/projects/2'
     );
     assert.equal(board_url({ board: 2, repos: [] }), null);
+});
+
+test("label_tone: the owner's labels, the review's verdicts, everything else muted", () => {
+    assert.equal(label_tone('you'), 'owner');
+    assert.equal(label_tone('needs-owner'), 'owner');
+    assert.equal(label_tone('agent-stuck'), 'owner');
+    assert.equal(label_tone('review-changes'), 'critical');
+    assert.equal(label_tone('review-ok'), 'good');
+    for (const l of ['enhancement', 'bug', 'documentation', 'chore', 'agent', 'agent-pr', 'hold']) {
+        assert.equal(label_tone(l), 'muted', l);
+    }
+});
+
+test("label_badges: the owner's first, then the review's, then the rest in order", () => {
+    assert.deepEqual(label_badges(row({ labels: 'bug, review-ok, agent, you' })), [
+        { name: 'you', tone: 'owner' },
+        { name: 'review-ok', tone: 'good' },
+        { name: 'bug', tone: 'muted' },
+        { name: 'agent', tone: 'muted' }
+    ]);
+    assert.deepEqual(label_badges(row({ labels: null })), []);
+});
+
+test("pr_of: an issue's linked PR, a PR item itself, none for a draft", () => {
+    assert.deepEqual(pr_of(row({ pr: 40, pr_state: 'merged' })), {
+        number: 40,
+        state: 'merged',
+        url: 'https://github.com/stevehetzl/agent-console/pull/40'
+    });
+    assert.deepEqual(pr_of(row({ kind: 'pr', number: 41, state: 'open' })), {
+        number: 41,
+        state: 'open',
+        url: 'https://github.com/stevehetzl/agent-console/pull/41'
+    });
+    assert.equal(pr_of(row({ pr: null })), null);
+    assert.equal(pr_of(row({ kind: 'draft', repo: null, number: null })), null);
+});
+
+test('work_groups: Needs you first and not repeated, then In Progress, Todo, Done', () => {
+    const invokedb = { board: 1, board_title: 'InvokeDB', repo: 'stevehetzl/invokedb' };
+    const rows = [
+        row({ item_id: 'b2', position: 1, number: 21 }),
+        row({ item_id: 'b0', position: 0, number: 20 }),
+        row({
+            item_id: 'stuck',
+            position: 2,
+            number: 22,
+            status: 'In Progress',
+            labels: 'agent-stuck',
+            updated_at: '2026-11-29T10:00:00Z'
+        }),
+        row({ item_id: 'prog', position: 3, number: 23, status: 'In Progress' }),
+        row({ ...invokedb, item_id: 'i1', position: 5, number: 1 }),
+        row({ ...invokedb, item_id: 'i0', position: 4, number: 2, labels: 'you' }),
+        row({ item_id: 'd1', number: 30, state: 'closed', closed_at: '2026-11-27T00:00:00Z' }),
+        row({ ...invokedb, item_id: 'd2', number: 31, state: 'closed', closed_at: '2026-11-28T00:00:00Z' })
+    ];
+    const groups = work_groups(work_view(rows, { now: NOW }));
+    assert.deepEqual(
+        groups.map(g => g.key),
+        ['needs_you', 'in_progress', 'todo', 'done']
+    );
+    const ids = Object.fromEntries(groups.map(g => [g.key, g.rows.map(r => r.item_id)]));
+    assert.deepEqual(ids.needs_you, ['stuck', 'i0']);
+    // Not repeated in their status groups
+    assert.deepEqual(ids.in_progress, ['prog']);
+    // By board, then board order
+    assert.deepEqual(ids.todo, ['i1', 'b0', 'b2']);
+    // Newest first across boards
+    assert.deepEqual(ids.done, ['d2', 'd1']);
+    assert.deepEqual(
+        groups.map(g => g.count),
+        [2, 1, 3, 2]
+    );
+    assert.ok(groups.every(g => g.hidden === 0));
+});
+
+test('work_groups: Done shows the 10 newest unless done_all', () => {
+    const rows = Array.from({ length: 13 }, (_, i) =>
+        row({
+            item_id: `d${i}`,
+            number: i + 1,
+            position: 12 - i,
+            state: 'closed',
+            closed_at: new Date(NOW - (i + 1) * 3600_000).toISOString()
+        })
+    );
+    const view = work_view(rows, { now: NOW });
+    const done = work_groups(view).find(g => g.key === 'done');
+    assert.equal(done.count, 13);
+    assert.equal(done.hidden, 3);
+    assert.deepEqual(
+        done.rows.map(r => r.item_id),
+        Array.from({ length: 10 }, (_, i) => `d${i}`)
+    );
+    const all = work_groups(view, { done_all: true }).find(g => g.key === 'done');
+    assert.equal(all.rows.length, 13);
+    assert.equal(all.hidden, 0);
+});
+
+test("board_summaries: each board's Todo, In Progress and Done", () => {
+    const rows = [
+        row({ item_id: 'a' }),
+        row({ item_id: 'b', status: 'In Progress' }),
+        row({ item_id: 'c', state: 'closed', closed_at: '2026-11-28T00:00:00Z' }),
+        row({ item_id: 'd', board: 1, board_title: 'InvokeDB' })
+    ];
+    assert.deepEqual(board_summaries(work_view(rows, { now: NOW })), [
+        { board: 1, title: 'InvokeDB', todo: 1, in_progress: 0, done: 0 },
+        { board: 2, title: 'agent-console', todo: 1, in_progress: 1, done: 1 }
+    ]);
 });

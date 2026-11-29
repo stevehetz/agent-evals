@@ -780,59 +780,121 @@ button.term:focus-visible {
 .seg.wrap {
     flex-wrap: wrap;
 }
-.work-columns {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px;
-}
-@media (max-width: 800px) {
-    .work-columns {
-        grid-template-columns: 1fr;
-    }
-}
-.work-column h3 {
-    font-size: 14px;
-    margin: 0 0 8px;
-}
-.work-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-.work-list li {
-    padding: 8px 0;
-    border-top: 1px solid var(--border);
-}
-.work-list li:first-child {
-    border-top: none;
-}
-.work-title {
-    font-size: 14px;
-    overflow-wrap: anywhere;
-}
-.work-meta {
+/* (#36) One table grouped by status, like GitHub's table view */
+.work-summary {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 10px;
-    margin-top: 2px;
+    gap: 4px 16px;
+    margin: -6px 0 16px;
+    font-size: 13px;
+}
+.work-summary a[aria-current='true'] {
+    color: var(--ink);
+    font-weight: 600;
+}
+.work-group summary {
+    cursor: pointer;
+}
+.work-group summary h2 {
+    display: inline;
+    margin: 0;
+}
+.work-group[open] summary {
+    margin-bottom: 8px;
+}
+.work-table {
+    table-layout: fixed;
+}
+.work-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--surface);
+}
+.work-table td {
+    white-space: normal;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+.work-table .c-project {
+    width: 16%;
+}
+.work-table .c-labels {
+    width: 26%;
+}
+.work-table .c-pr {
+    width: 112px;
+}
+.work-table .c-updated {
+    width: 96px;
+}
+.work-title a {
+    color: var(--ink);
+}
+.work-ref {
     color: var(--ink-2);
-    font-size: 12px;
+    font-size: 13px;
+    white-space: nowrap;
+}
+.work-labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
 }
 .label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     border: 1px solid var(--border);
     border-radius: 999px;
     padding: 0 7px;
-    color: var(--ink);
-}
-.work-meta-line {
-    margin-top: 2px;
-    color: var(--ink-2);
     font-size: 12px;
+    line-height: 20px;
+    color: var(--ink);
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+}
+.label.tone-muted {
+    color: var(--ink-2);
+}
+.label .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+}
+.tone-owner .dot {
+    background: var(--warning);
+}
+.tone-critical .dot {
+    background: var(--critical);
+}
+.tone-good .dot {
+    background: var(--good);
+}
+.work-pr {
+    white-space: nowrap;
+}
+/* Labels and PR under the title, only at phone width */
+.work-sub {
+    display: none;
 }
 .work-more {
-    margin: 6px 0 0;
+    margin: 8px 0 0;
     font-size: 13px;
+}
+@media (max-width: 640px) {
+    .work-table .wide {
+        display: none;
+    }
+    .work-table .c-project {
+        width: 34%;
+    }
+    .work-sub {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        margin-top: 4px;
+        font-size: 13px;
+    }
 }

@@ -61,9 +61,11 @@ npm run dev        # http://localhost:3000
   by week, the failed judgments with the judge's reasoning, and how often each judge agrees with
   hand labels, which keep the judges honest.
 - **Work** (`/work`, #30): every one of the owner's Project boards in one view, read-only:
-  each board's Todo, In Progress and Done (the last 14 days) in board order, filterable by
-  board, and a **Needs you** list (issues labelled `needs-owner`, `agent-stuck` or `you`, and
-  open PRs labelled `needs-owner`). Changes are made on GitHub.
+  one table like GitHub's table view, grouped (collapsibly) into **Needs you** (issues labelled
+  `needs-owner`, `agent-stuck` or `you`, and open PRs labelled `needs-owner`), In Progress,
+  Todo (by board, in board order) and Done (the last 14 days, the 10 newest unless "Show all"),
+  with each item's project, labels, PR and last update; filterable by board, with each board's
+  counts above it. Changes are made on GitHub.
 
 - **How to read this** (`/about`, linked from the header): what agent-console is, where the data
   comes from, how a project is added, and a glossary of every term. Each project page opens
