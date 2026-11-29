@@ -448,7 +448,10 @@ function Row({
     );
 }
 
-/** A stage as a badge; while a run is going, linked to it with how long it has run. */
+/**
+ * A stage as a badge; while a run is going, linked to it with how long it has run. Its reason
+ * ("PR #436 needs your review") goes on its own line under the badge, where it can wrap (#73).
+ */
 function StageBadge({ stage, now }: { stage: Stage; now: number }) {
     const run = stage.run;
     const since = run ? (run.status === 'queued' ? 'queued' : elapsed(run.started_at, now)) : null;
@@ -458,15 +461,21 @@ function StageBadge({ stage, now }: { stage: Stage; now: number }) {
             {stage.tone !== 'muted' && <span className="dot" aria-hidden="true" />}
             {stage.label}
             {since && ` · ${since}`}
-            {stage.detail && <span className="stage-detail">{stage.detail}</span>}
         </>
     );
-    return run ? (
+    const badge = run ? (
         <a href={run.url} className={cls} title="The run on GitHub">
             {text}
         </a>
     ) : (
         <span className={cls}>{text}</span>
+    );
+    if (!stage.detail) return badge;
+    return (
+        <span className="stage">
+            {badge}
+            <span className="stage-detail">{stage.detail}</span>
+        </span>
     );
 }
 
