@@ -118,7 +118,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `lib/data.ts` are `'use cache'` + `cacheLife('minutes')`. `lib/data.ts` imports
   `server-only`: the key must never reach the browser, and nothing named `NEXT_PUBLIC_*` holds
   it. Client components (`'use client'`) get plain data only (no functions as props).
-- Routes (#49; nav: Work · Evals · How to read this): `/` is Work (#30: every board of the
+- Routes (#49; nav: Work · Evals · About): `/` is Work (#30: every board of the
   owner, read-only, below); `/evals` is Evals' All (every project in one table: runs, cost,
   success, last run over 30 days, sortable by `?sort=&dir=`); `/evals/<project>` (overview,
   with the project's description), `/evals/<project>/runs`, `/evals/<project>/runs/<run_id>`,
