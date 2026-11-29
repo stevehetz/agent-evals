@@ -22,10 +22,17 @@ interface Turn {
     done: boolean;
 }
 
-type Status = 'checking' | 'online' | 'offline';
+// offline: no answer (this device isn't on Tailscale, or the Mac mini or the bridge is down);
+// refused: the bridge answered but turned this device away (another Tailscale user)
+type Status = 'checking' | 'online' | 'offline' | 'refused';
+
+/** A network failure in plain words, not the browser's "Failed to fetch" / "Load failed". */
+const LOST = 'Lost the connection to the bridge. Check that this device is on Tailscale and the Mac mini is awake, then try again.';
 
 export function PlanChat({ bridge }: { bridge: string }) {
     const [status, setStatus] = useState<Status>('checking');
+    const [why, setWhy] = useState('');
+    const [attempt, setAttempt] = useState(0);
     // The repos come from the bridge: the ones it has a checkout of
     const [repos, setRepos] = useState<string[]>([]);
     const [repo, setRepo] = useState('');
@@ -40,6 +47,11 @@ export function PlanChat({ bridge }: { bridge: string }) {
         const timer = setTimeout(() => c.abort(), 3000);
         fetch(`${bridge}/health`, { signal: c.signal })
             .then(async r => {
+                if (r.status === 403) {
+                    const body = await r.json().catch(() => ({}));
+                    setWhy(body.error || '');
+                    return setStatus('refused');
+                }
                 const health = r.ok ? await r.json() : null;
                 const list = plan_repos((health?.repos || []).map((x: string) => ({ repo: x })));
                 if (!list.length) return setStatus('offline');
@@ -50,7 +62,7 @@ export function PlanChat({ bridge }: { bridge: string }) {
             .catch(() => setStatus('offline'))
             .finally(() => clearTimeout(timer));
         return () => c.abort();
-    }, [bridge]);
+    }, [bridge, attempt]);
 
     // Changes the last turn, Claude's reply; a no-op when there's none (after New conversation)
     const update = (fn: (t: Turn) => Turn) =>
@@ -102,7 +114,14 @@ export function PlanChat({ bridge }: { bridge: string }) {
                 }
             }
         } catch (err) {
-            const message = c.signal.aborted ? 'Stopped.' : err instanceof Error ? err.message : String(err);
+            // fetch and stream reads reject with a TypeError when the network drops
+            const message = c.signal.aborted
+                ? 'Stopped.'
+                : err instanceof TypeError
+                  ? LOST
+                  : err instanceof Error
+                    ? err.message
+                    : String(err);
             update(t => ({ ...t, error: message }));
         } finally {
             update(t => ({ ...t, done: true }));
@@ -118,12 +137,31 @@ export function PlanChat({ bridge }: { bridge: string }) {
     }
 
     if (status === 'checking') return <p className="empty">Looking for the bridge…</p>;
-    if (status === 'offline') {
+    if (status === 'offline' || status === 'refused') {
         return (
             <div className="card">
+                {status === 'offline' ? (
+                    <p>
+                        <strong>Can’t reach the bridge from this device.</strong> Planning runs on the
+                        Mac mini, so connect this device to Tailscale. If it already is, the Mac mini
+                        may be asleep or the bridge stopped (<code>pm2 status console-bridge</code>).
+                    </p>
+                ) : (
+                    <p>
+                        <strong>The bridge turned this device away</strong>
+                        {why ? ` (${why})` : ''}. Only the owner’s Tailscale account can plan.
+                    </p>
+                )}
                 <p>
-                    <strong>The bridge isn’t reachable from this device.</strong> Connect it to Tailscale
-                    (the bridge runs on the Mac mini), then reload.
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setStatus('checking');
+                            setAttempt(a => a + 1);
+                        }}
+                    >
+                        Try again
+                    </button>
                 </p>
                 <p className="muted">Looking at {bridge}</p>
             </div>
