@@ -1040,6 +1040,33 @@ a.label:hover {
     margin: 8px 0 0;
     font-size: 13px;
 }
+/* Done's pages (#75) */
+.pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin: 12px 0 0;
+    font-size: 13px;
+}
+.pager-link {
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--ink);
+    text-decoration: none;
+}
+a.pager-link:hover {
+    background: var(--hover);
+}
+.pager-link[aria-disabled='true'] {
+    color: var(--ink-2);
+    opacity: 0.5;
+}
+.pager-where {
+    min-width: 96px;
+    text-align: center;
+}
 @media (max-width: 640px) {
     .work-table .wide {
         display: none;

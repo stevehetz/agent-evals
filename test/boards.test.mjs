@@ -12,6 +12,7 @@ import {
     needs_you,
     order_needs_you,
     owner_pr_state,
+    page_of,
     pr_of,
     relative_time,
     work_groups,
@@ -430,7 +431,20 @@ test('work_groups: Needs you first and not repeated, then In Progress, Todo, Don
     assert.ok(groups.every(g => g.hidden === 0));
 });
 
-test('work_groups: Done shows the 10 newest unless done_all', () => {
+test('page_of: clamps the page asked for and slices by it', () => {
+    assert.deepEqual(page_of(47, 2), { page: 2, pages: 5, start: 10, end: 20 });
+    assert.deepEqual(page_of(47, 5), { page: 5, pages: 5, start: 40, end: 47 });
+    assert.deepEqual(page_of(47, 9), { page: 5, pages: 5, start: 40, end: 47 });
+    assert.deepEqual(page_of(47, 0), { page: 1, pages: 5, start: 0, end: 10 });
+    assert.deepEqual(page_of(47, '3'), { page: 3, pages: 5, start: 20, end: 30 });
+    for (const bad of ['all', 'x', '2.5', undefined]) {
+        assert.equal(page_of(47, bad).page, 1, String(bad));
+    }
+    assert.deepEqual(page_of(0, 3), { page: 1, pages: 1, start: 0, end: 0 });
+    assert.deepEqual(page_of(10, 2), { page: 1, pages: 1, start: 0, end: 10 });
+});
+
+test('work_groups: Done pages through 10 at a time, newest first', () => {
     const rows = Array.from({ length: 13 }, (_, i) =>
         row({
             item_id: `d${i}`,
@@ -448,9 +462,17 @@ test('work_groups: Done shows the 10 newest unless done_all', () => {
         done.rows.map(r => r.item_id),
         Array.from({ length: 10 }, (_, i) => `d${i}`)
     );
-    const all = work_groups(view, { done_all: true }).find(g => g.key === 'done');
-    assert.equal(all.rows.length, 13);
-    assert.equal(all.hidden, 0);
+    assert.deepEqual(done.page, { page: 1, pages: 2, start: 0, end: 10 });
+    const second = work_groups(view, { done_page: '2' }).find(g => g.key === 'done');
+    assert.deepEqual(
+        second.rows.map(r => r.item_id),
+        ['d10', 'd11', 'd12']
+    );
+    assert.equal(second.hidden, 10);
+    assert.deepEqual(second.page, { page: 2, pages: 2, start: 10, end: 13 });
+    // The old "Show all" link's ?done=all is page 1
+    const old = work_groups(view, { done_page: 'all' }).find(g => g.key === 'done');
+    assert.equal(old.page.page, 1);
 });
 
 test("board_summaries: each board's Todo, In Progress and Done", () => {

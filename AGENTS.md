@@ -85,7 +85,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `review-changes` → Changes requested, `review-ok` with CI passed (or unknown) → Ready to
   merge, else In review; Ready to merge sorts first. The page (#36) is one
   table grouped Needs you / In Progress / Todo / Done (an item in Needs you isn't repeated;
-  Done newest first, 10 rows unless `?done=all`), labels coloured by `label_tone`. It's read-only
+  Done newest first, 10 a page: `?done=<n>`, Newer / Older, `page_of`, #75), labels coloured by `label_tone`. It's read-only
   (owner's call, 2026-11-29); this app is meant to become the pipeline's console.
 - **Pipeline stage and Running now** (#50, `lib/pipeline-stage.mjs`, the one place for the
   rules): every open Work row gets one stage (closed and merged rows none). In order: an agent
