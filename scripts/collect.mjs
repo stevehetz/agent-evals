@@ -3,9 +3,9 @@
 //
 //   node scripts/collect.mjs [--project <slug>] [--dry-run] [--limit N]
 //
-// Reads INVOKEDB_API_KEY from .env.local, and GITHUB_TOKEN or the `gh` login (BOARDS_GITHUB_TOKEN,
-// when set, for the owner's Project boards: it needs read:project). A project's first
-// run backfills it; later runs add only what's new.
+// Reads INVOKEDB_API_KEY from .env.local, and GITHUB_TOKEN or the `gh` login. A project's
+// first run backfills it; later runs add only what's new. The Work page's boards aren't
+// collected: the app reads them live (#52).
 
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -32,8 +32,6 @@ const started = Date.now();
 const gh = new GitHub();
 const summary = await collect_all({
     gh,
-    // The boards (#30) need read:project, which the Actions workflow token doesn't have
-    boards_gh: process.env.BOARDS_GITHUB_TOKEN ? new GitHub(process.env.BOARDS_GITHUB_TOKEN) : gh,
     db: new InvokeDB(),
     only: arg('--project'),
     dry_run,

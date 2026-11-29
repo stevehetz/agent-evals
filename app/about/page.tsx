@@ -87,8 +87,9 @@ export default function AboutPage() {
                     <a href="https://invokedb.com">InvokeDB</a>, and this app reads it from there.
                 </p>
                 <p>
-                    Work reads the owner’s Project boards through the same hourly collect, so it can
-                    be up to an hour behind GitHub.
+                    Work reads the owner’s Project boards live from GitHub, not from InvokeDB: each
+                    read is kept for 30 seconds, and the page refreshes itself every minute while
+                    it’s open.
                 </p>
                 <p>
                     To add a project: <code>node scripts/projects.mjs add &lt;slug&gt; --repo

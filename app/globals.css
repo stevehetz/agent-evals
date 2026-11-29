@@ -942,6 +942,21 @@ a.label:hover {
     margin: -6px 0 16px;
     font-size: 13px;
 }
+/* "Updated 12s ago · Refresh" above the Work table (#52) */
+.live-refresh {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: -6px 0 12px;
+    font-size: 13px;
+}
+.live-refresh .link-button {
+    text-decoration: underline;
+}
+.live-refresh .link-button:disabled {
+    cursor: default;
+    text-decoration: none;
+}
 /* Labels and PR under the title, only at phone width */
 .work-sub {
     display: none;

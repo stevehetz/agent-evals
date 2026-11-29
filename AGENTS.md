@@ -64,12 +64,19 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   spread over time, one row per judge with `passed` empty; the owner fills in 1 or 0 (and a
   `note`) in InvokeDB's grid. `lib/eval-stats.mjs` turns them into each judge's agreement
   (and whether it errs stricter or looser) on the Evals page.
-- **Work** (#30, `lib/boards.mjs`, the one place for its rules): a full collect (no
-  `--project`) reads every open Project board of the projects' owners, in board order, plus
-  their open PRs labelled `needs-owner`, into `board_items` (keyed by the board item's id:
-  inserted, updated by changed field, deleted when gone). Boards need `read:project`:
-  `BOARDS_GITHUB_TOKEN` (a repo secret in Actions), else the main token; a token without it
-  makes the collect log "boards: skipped" and carry on. Columns: closed/merged or a Status
+- **Work** (#30, `lib/boards.mjs`, the one place for its rules): read **live from GitHub**
+  (#52, owner's call 2026-11-29: the boards aren't stored, there's no `board_items` table and
+  the collector doesn't touch boards). `lib/boards-fetch.mjs` `fetch_board_items(gh, owners)`
+  reads every open Project board of the projects' repo owners (else `OWNER_LOGIN`), in board
+  order, plus their open PRs labelled `needs-owner`, as the rows `board_item_row` /
+  `needs_owner_pr_row` make; `lib/data.ts` `board_items(owners)` calls it on the server with
+  **`GITHUB_READ_TOKEN`** (below, shared with #50), `'use cache'` + `cacheLife` 30 s
+  (`stale`/`revalidate` 30, `expire` 300), so a burst of loads makes one set of GitHub calls.
+  Without the token Work shows a card saying so; a GitHub error, a token without access or a
+  rate limit (`boards_error_kind`) shows a card saying which, never a crash, and isn't
+  cached; other pages don't read boards. Above the table `components/live-refresh.tsx` says
+  "Updated <n>s ago" (when GitHub was read), has a Refresh button (`router.refresh()`) and
+  refreshes by itself every 60 s while the tab is visible. Columns: closed/merged or a Status
   naming done → Done (shown for 14 days), a Status naming progress → In Progress, else Todo.
   Needs you: open items labelled `needs-owner`, `agent-stuck` or `you`. The page (#36) is one
   table grouped Needs you / In Progress / Todo / Done (an item in Needs you isn't repeated;
@@ -90,10 +97,9 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   branch or, for implement (dispatched on `main`), `#N` in its title. The "Running now" strip
   above the table lists every such run (hidden when none). It needs **`GITHUB_READ_TOKEN`**
   (server-only, in Vercel's Production and Preview env vars): a **classic** token with `repo`
-  and `read:project` (owner's call: the follow-up for live boards reads the user's Projects
-  with it, which a fine-grained token can't), used only to read. Without it the
-  page says live runs are off and the stages come from the hourly labels; a repo GitHub won't
-  read is named and falls back the same way.
+  and `read:project` (owner's call: Work's live boards, #52, read the user's Projects with it,
+  which a fine-grained token can't), used only to read. Without it Work has no boards (the
+  card above); a repo GitHub won't read is named and its stages come from the labels alone.
 - **Sign in** (#38, `lib/auth.mjs` pure and tested, `lib/session.ts` `server-only`, routes
   `app/auth/{login,callback,logout}`, the header's `components/account.tsx`): a hand-written
   GitHub OAuth flow, scope `public_repo`, with a random `state` in a 10-minute httpOnly cookie.
@@ -153,8 +159,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   (About: the data's source, the glossary, adding a project). Every Evals page opens with
   the Project menu (`components/project-picker.tsx`, from `app/evals/layout.tsx`; its links and
   the All table's sort are `lib/evals-nav.mjs`): a project keeps the current tab, All goes to
-  `/evals`. Every read in `lib/data.ts` filters on the project (except `board_items`, which
-  spans every board), and a run of another project reads as not found. `next.config.ts`
+  `/evals`. Every read in `lib/data.ts` filters on the project (`board_items()`, every
+  board, reads GitHub, not InvokeDB), and a run of another project reads as not found. `next.config.ts`
   redirects the old URLs permanently: `/p/<project>/*` → `/evals/<project>/*`, `/work` → `/`,
   and the pre-#11 `/runs` URLs to InvokeDB's.
 - Look: colours are tokens in `app/globals.css` (light, and dark from the device or
@@ -182,8 +188,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   production and every PR to a preview (its own URL, behind Vercel's login). Env vars in the
   project (Production and Preview): `INVOKEDB_API_KEY`, a **read-only** key for all tables
   (`agent-evals-vercel`; the read-write key stays in `.env.local` for the collector),
-  `INVOKEDB_BASE`, and `GITHUB_READ_TOKEN` (#50: read-only GitHub for the Work page's live
-  stages; optional, never `NEXT_PUBLIC_*`). Nothing in the repo configures Vercel; a new env var is added in the
+  `INVOKEDB_BASE`, and `GITHUB_READ_TOKEN` (#50, #52: read-only GitHub for the Work page's
+  boards and live stages; without it Work has no boards, never `NEXT_PUBLIC_*`). Nothing in the repo configures Vercel; a new env var is added in the
   project's settings, then redeployed.
 - **Dates read back from InvokeDB** are ISO 8601 UTC with milliseconds since
   stevehetzl/invokedb#365 (2026-11-28). Before that they were `YYYY-MM-DD hh:mm:SS A`, UTC, to

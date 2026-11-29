@@ -15,7 +15,10 @@ import {
     work_groups,
     work_view
 } from '@/lib/boards.mjs';
-import { board_items, projects, type BoardItem } from '@/lib/data';
+import { LiveRefresh } from '@/components/live-refresh';
+import { DEFAULT_OWNER } from '@/lib/auth.mjs';
+import { boards_error_kind } from '@/lib/boards-fetch.mjs';
+import { board_items, projects, type BoardItem, type BoardsRead } from '@/lib/data';
 import { parse_db_date } from '@/lib/dates.mjs';
 import { live_pipeline, type LivePipeline, type LiveRun } from '@/lib/github-live';
 import {
@@ -69,10 +72,9 @@ export default function WorkPage({ searchParams }: Props) {
             <h1>Work</h1>
             <p className="page-note">
                 Every <Term id="board">board</Term>’s items in one table, by status: what needs
-                you, In Progress, Todo (in board order) and Done (the last {DONE_DAYS} days). Read
-                hourly from GitHub, with each one’s{' '}
-                <Term id="pipeline_stage">pipeline stage</Term> and the agent runs going now read
-                live; change things there.
+                you, In Progress, Todo (in board order) and Done (the last {DONE_DAYS} days), with
+                each one’s <Term id="pipeline_stage">pipeline stage</Term> and the agent runs
+                going now. Read live from GitHub (at most 30 s old); change things there.
             </p>
             <Suspense fallback={<p className="empty">Loading boards…</p>}>
                 <Work searchParams={searchParams} />
@@ -104,18 +106,46 @@ async function Work({ searchParams }: Pick<Props, 'searchParams'>) {
     );
 }
 
-async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
-    let rows: BoardItem[];
+/** Whose boards Work shows: the owners of the projects' repos, else the owner's login. */
+async function board_owners(): Promise<string[]> {
+    let owners: string[] = [];
     try {
-        rows = await board_items();
+        owners = (await projects()).map(p => p.repo.split('/')[0]).filter(Boolean);
     } catch {
+        // InvokeDB down: still show the owner's boards
+    }
+    if (!owners.length) owners = [(process.env.OWNER_LOGIN || '').trim() || DEFAULT_OWNER];
+    return [...new Set(owners)].sort();
+}
+
+/** Why the boards couldn't be read just now (#52), as a card. */
+const BOARDS_ERRORS: Record<string, string> = {
+    rate_limit:
+        'GitHub is rate-limiting the boards read just now. Try again in a few minutes (Refresh, or reload).',
+    access: 'GitHub refused to show the boards: GITHUB_READ_TOKEN needs to be a classic token with repo and read:project.',
+    error: 'Couldn’t read the boards from GitHub just now. Try again in a minute.'
+};
+
+async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
+    let read: BoardsRead;
+    try {
+        read = await board_items(await board_owners());
+    } catch (e) {
         return (
-            <div className="card empty">
-                No board items yet: the collector hasn’t read the boards (it needs a token with
-                read:project).
+            <div className="card empty error-box" role="alert">
+                {BOARDS_ERRORS[boards_error_kind(e)]}
             </div>
         );
     }
+    if (!read.ok) {
+        return (
+            <div className="card empty">
+                Work reads the boards live from GitHub, and GITHUB_READ_TOKEN isn’t set here (a
+                classic token with repo and read:project, in Vercel’s env vars).
+            </div>
+        );
+    }
+    const rows = read.rows;
     const wanted = Number(one(query.board));
     const done_all = one(query.done) === 'all';
     const all = work_view(rows);
@@ -128,11 +158,17 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
     const stage_of = stages(rows, live);
 
     if (!all.all_boards.length) {
-        return <div className="card empty">No boards with items yet.</div>;
+        return (
+            <>
+                <LiveRefresh fetched_at={read.fetched_at} />
+                <div className="card empty">No boards with items yet.</div>
+            </>
+        );
     }
 
     return (
         <>
+            <LiveRefresh fetched_at={read.fetched_at} />
             <nav className="controls" aria-label="Boards">
                 <div className="seg wrap">
                     <Link
@@ -152,13 +188,7 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
                     ))}
                 </div>
             </nav>
-            {!live.enabled && (
-                <p className="live-note muted">
-                    Live runs are off (no GITHUB_READ_TOKEN): the stages come from the labels,
-                    read hourly.
-                </p>
-            )}
-            {live.enabled && live.failed.length > 0 && (
+            {live.failed.length > 0 && (
                 <p className="live-note muted">
                     Couldn’t read {live.failed.join(', ')} from GitHub just now: its stages come
                     from the labels.

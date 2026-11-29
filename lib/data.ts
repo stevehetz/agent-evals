@@ -1,7 +1,10 @@
-// Server-only reads from InvokeDB. The API key stays on the server: `server-only` makes any
-// import of this file from a client component a build error.
+// Server-only reads from InvokeDB, and the Work page's boards from GitHub (#52). The keys stay
+// on the server: `server-only` makes any import of this file from a client component a build
+// error.
 import 'server-only';
 import { cacheLife } from 'next/cache';
+import { fetch_board_items } from './boards-fetch.mjs';
+import { GitHub } from './github.mjs';
 import { InvokeDB } from './invokedb.mjs';
 import { active_projects } from './projects.mjs';
 import { TABLE } from './schema.mjs';
@@ -162,7 +165,6 @@ export async function labels(project: string): Promise<Label[]> {
 }
 
 export interface BoardItem {
-    _id: string;
     item_id: string;
     board: number | null;
     board_title: string | null;
@@ -182,11 +184,25 @@ export interface BoardItem {
     closed_at: string | null;
 }
 
-/** Every item on the owner's boards, for the Work page (#30; not per project; cached a few minutes). */
-export async function board_items(): Promise<BoardItem[]> {
+export type BoardsRead =
+    | { ok: true; rows: BoardItem[]; fetched_at: number }
+    | { ok: false; reason: 'no_token' };
+
+/**
+ * Every item on the owners' boards, for the Work page (#30, #52; not per project), read live
+ * from GitHub with GITHUB_READ_TOKEN (a classic token with `repo` and `read:project`) and
+ * cached 30 s, so a burst of page loads makes one set of GitHub calls. `fetched_at` is when
+ * GitHub was read. Without the token it says so; a GitHub error (or rate limit) throws and
+ * isn't cached.
+ * @param owners logins, sorted (part of the cache key)
+ */
+export async function board_items(owners: string[]): Promise<BoardsRead> {
     'use cache';
-    cacheLife('minutes');
-    return (await db().query_all(TABLE.board_items)) as BoardItem[];
+    cacheLife({ stale: 30, revalidate: 30, expire: 300 });
+    const token = process.env.GITHUB_READ_TOKEN;
+    if (!token) return { ok: false, reason: 'no_token' };
+    const rows = (await fetch_board_items(new GitHub(token), owners)) as BoardItem[];
+    return { ok: true, rows, fetched_at: Date.now() };
 }
 
 /** One page of a project's runs, newest first. */

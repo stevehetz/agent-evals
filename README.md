@@ -134,11 +134,11 @@ its `spans` (the job, its steps, the Claude step as `llm`), and, when the projec
 PR label, every PR with that label a `work_items` row with its time-to-signal timestamps and,
 7 days after its merge, whether it escaped.
 
-A full collect (no `--project`) then reads every open Project board of the projects' owner, in
-board order, plus their open PRs labelled `needs-owner`, into `board_items` for the Work page:
-new items added, changed ones updated, removed ones deleted. Boards need a token with
-`read:project` (`BOARDS_GITHUB_TOKEN`, else `GITHUB_TOKEN` or your `gh` login); without one
-the collect skips the boards and does the rest.
+The collector doesn't read the Project boards: the Work page reads them live from GitHub
+(#52, `lib/boards-fetch.mjs`), every open board of the projects' owners in board order plus
+their open PRs labelled `needs-owner`, cached 30 s, with the server-only `GITHUB_READ_TOKEN`
+(a classic token with `repo` and `read:project`, in Vercel's env vars). Without it Work says
+so and the rest of the site works as before.
 
 **Every hour**, `.github/workflows/collect.yml` runs the same collector in GitHub Actions (also
 by hand: Actions → Collect → Run workflow, optionally for one project). It needs the repo
