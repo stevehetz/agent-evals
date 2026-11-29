@@ -32,12 +32,31 @@ browser (on the tailnet) ──HTTPS──▶ tailscale serve :8443 ──▶ 12
   sign-in (#45). Claude never writes to GitHub.
 - One plan at a time (a second gets 429), 5 minutes at most per turn, prompts up to 8,000
   characters. Closing the browser stops the run.
+- **It keeps the conversations (#80)**, one JSON file each (`<id>.json`, mode 600) in
+  `BRIDGE_CONVERSATIONS` (default `~/.console-bridge/conversations`, beside the empty work
+  folder, never in it, and outside every repo, so Claude can't read them): the owner's
+  messages and Claude's replies with their steps, drafts and errors, the title (the first
+  line of the first message) and the Claude session to resume. Here rather than in InvokeDB
+  because a conversation is only useful where its Claude session is (`--resume` needs this
+  Mac), its text is what Claude read in private repos and stays on the tailnet, the console
+  needs no InvokeDB key that writes, and it works from any of the owner's devices (the
+  browser only remembers which one is open). A turn is saved as it goes; one that ended
+  without Claude's result (Stop, a closed tab) says `Stopped.`. Nothing deletes them: remove
+  a file by hand to forget one.
 
 ## API
 
 - `GET /health` → `{ ok, busy, repos }`
-- `POST /plan` with `{ "prompt": "...", "session_id"?: "<uuid>" }` (a `repo` is ignored) →
-  server-sent events: `session` (the id to send next turn), `text` (`delta`), `tool` (`name`,
+- `GET /conversations` → `{ conversations: [{ id, title, created_at, updated_at, messages }] }`,
+  the newest activity first (200 at most).
+- `GET /conversations/<id>` → the whole conversation: `{ id, title, created_at, updated_at,
+  session_id, turns: [{ role: 'you', text, at } | { role: 'claude', text, tools, drafts, error,
+  cost_usd, at }] }`; 404 when there's none.
+- `POST /plan` with `{ "prompt": "...", "conversation_id"?: "<uuid>", "session_id"?: "<uuid>" }`
+  (a `repo` is ignored): a `conversation_id` continues that conversation, resuming its session
+  (404 when there's none); without one a new conversation starts (resuming `session_id` when
+  given) → server-sent events: `conversation` (`id`, `title`: first, the conversation to send
+  next turn), `session` (Claude's session id), `text` (`delta`), `tool` (`name`,
   `detail`), `denied`, `drafts` (`drafts: [{ repo, title, labels, body }]`), `result`
   (`session_id`, `text`, `is_error`, `cost_usd`: what the same tokens would cost on the API;
   on the subscription it's covered by its limits), `error`.
@@ -49,6 +68,7 @@ browser (on the tailnet) ──HTTPS──▶ tailscale serve :8443 ──▶ 12
    ```sh
    BRIDGE_OWNER=you@example.com
    # optional: BRIDGE_PORT=8787  BRIDGE_MODEL=...  BRIDGE_TIMEOUT_S=300
+   # BRIDGE_CONVERSATIONS=/Users/you/.console-bridge/conversations   (where conversations are kept)
    # BRIDGE_REPOS=stevehetzl/invokedb=/Users/you/dev/invokedb,...   (default: the four repos in ~/dev)
    ```
 

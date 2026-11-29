@@ -3,6 +3,14 @@ import { test } from 'node:test';
 import {
     BASH_ALLOWED,
     DENIED,
+    TITLE_MAX,
+    begin_turn,
+    conversation_list,
+    conversation_title,
+    is_conversation_id,
+    new_conversation,
+    parse_conversation,
+    record_event,
     allowed_tools,
     repo_list,
     MAX_PROMPT,
@@ -61,10 +69,14 @@ test('cors_headers only for allowed origins', () => {
 });
 
 test('plan_request checks the prompt and the session id; no repo (#63)', () => {
-    assert.deepEqual(plan_request({ prompt: '  Add a thing  ' }), { prompt: 'Add a thing', session_id: null });
+    const none = { session_id: null, conversation_id: null };
+    assert.deepEqual(plan_request({ prompt: '  Add a thing  ' }), { prompt: 'Add a thing', ...none });
     // A repo sent anyway is ignored: Claude works it out, and can only read the bridge's repos
-    assert.deepEqual(plan_request({ repo: '../etc', prompt: 'x' }), { prompt: 'x', session_id: null });
+    assert.deepEqual(plan_request({ repo: '../etc', prompt: 'x' }), { prompt: 'x', ...none });
     assert.equal(plan_request({ prompt: 'x', session_id: ID }).session_id, ID);
+    // A conversation to continue (#80), named by a UUID since it's a file name on the Mac
+    assert.equal(plan_request({ prompt: 'x', conversation_id: ID }).conversation_id, ID);
+    assert.throws(() => plan_request({ prompt: 'x', conversation_id: '../../.ssh/id' }), /UUID/);
     assert.throws(() => plan_request(null), /JSON object/);
     assert.throws(() => plan_request({ prompt: '   ' }), /empty/);
     assert.throws(() => plan_request({ prompt: 'x'.repeat(MAX_PROMPT + 1) }), /over/);
@@ -196,4 +208,99 @@ test('extract_drafts reads the last issue-drafts block and keeps only clean fiel
 
 test('sse formats one event', () => {
     assert.equal(sse({ type: 'text', delta: 'hi' }), 'event: text\ndata: {"type":"text","delta":"hi"}\n\n');
+});
+
+test('settings: conversations are kept beside the work folder, not in it (#80)', () => {
+    const d = settings({ BRIDGE_OWNER: 'a@b.c' });
+    assert.ok(d.conversations.endsWith('/.console-bridge/conversations'));
+    assert.ok(!d.conversations.startsWith(`${d.workdir}/`));
+    assert.equal(settings({ BRIDGE_CONVERSATIONS: '/tmp/c/' }).conversations, '/tmp/c');
+});
+
+test('is_conversation_id: only a UUID names a conversation file', () => {
+    assert.ok(is_conversation_id(ID));
+    for (const bad of ['../x', `${ID}/..`, '', null, 3]) assert.equal(is_conversation_id(bad), false);
+});
+
+test('conversation_title: the first line of the first message, clipped', () => {
+    assert.equal(conversation_title('\n  Add dark mode  \nand more'), 'Add dark mode');
+    assert.equal(conversation_title('   '), 'Untitled');
+    const long = conversation_title('x'.repeat(200));
+    assert.equal(long.length, TITLE_MAX);
+    assert.ok(long.endsWith('…'));
+});
+
+test('a conversation records its turns and session from the events (#80)', () => {
+    const t0 = Date.parse('2026-11-29T10:00:00.000Z');
+    let c = new_conversation(ID, t0);
+    assert.deepEqual(c, {
+        id: ID,
+        title: '',
+        created_at: '2026-11-29T10:00:00.000Z',
+        updated_at: '2026-11-29T10:00:00.000Z',
+        session_id: null,
+        turns: []
+    });
+    c = begin_turn(c, 'Add dark mode\nplease', t0 + 1000);
+    assert.equal(c.title, 'Add dark mode');
+    assert.equal(c.updated_at, '2026-11-29T10:00:01.000Z');
+    assert.deepEqual(
+        c.turns.map(t => t.role),
+        ['you', 'claude']
+    );
+    for (const e of [
+        { type: 'conversation', id: ID },
+        { type: 'session', session_id: 'S1' },
+        { type: 'text', delta: 'Look' },
+        { type: 'text', delta: 'ing' },
+        { type: 'tool', name: 'Read', detail: '/a' },
+        { type: 'denied', name: 'Bash' },
+        { type: 'drafts', drafts: [{ repo: null, title: 'T', body: 'B', labels: [] }] },
+        { type: 'result', session_id: 'S2', text: 'Done.', is_error: false, cost_usd: 0.01 }
+    ]) {
+        c = record_event(c, e);
+    }
+    const reply = c.turns[1];
+    assert.equal(c.session_id, 'S2');
+    assert.equal(reply.text, 'Done.');
+    assert.deepEqual(reply.tools, ['Read /a', 'Bash: not allowed']);
+    assert.equal(reply.drafts.length, 1);
+    assert.equal(reply.cost_usd, 0.01);
+    assert.equal(reply.error, null);
+    // A second turn keeps the title, and an error lands on its own reply
+    c = record_event(begin_turn(c, 'Also this', t0 + 5000), { type: 'error', message: 'Stopped.' });
+    assert.equal(c.title, 'Add dark mode');
+    assert.equal(c.turns.length, 4);
+    assert.equal(c.turns[1].error, null);
+    assert.equal(c.turns[3].error, 'Stopped.');
+    // Nothing to record into before a turn begins
+    const fresh = new_conversation(ID, t0);
+    assert.equal(record_event(fresh, { type: 'text', delta: 'x' }), fresh);
+});
+
+test('parse_conversation reads a stored file back, or null', () => {
+    const c = begin_turn(new_conversation(ID, 0), 'Hi', 0);
+    assert.deepEqual(parse_conversation(JSON.stringify(c)), c);
+    for (const bad of ['', '{"id', 'null', '{}', JSON.stringify({ ...c, id: 'x' }), JSON.stringify({ ...c, turns: 1 })]) {
+        assert.equal(parse_conversation(bad), null);
+    }
+});
+
+test('conversation_list: newest activity first, with titles and message counts', () => {
+    const at = iso => Date.parse(iso);
+    const a = begin_turn(new_conversation(ID, at('2026-11-27T10:00:00Z')), 'Old', at('2026-11-27T10:00:00Z'));
+    const b = begin_turn(
+        begin_turn(new_conversation('5b1f0c7e-9a1d-4c1e-8f0a-1b2c3d4e5f60', at('2026-11-28T10:00:00Z')), 'New', at('2026-11-28T10:00:00Z')),
+        'More',
+        at('2026-11-29T10:00:00Z')
+    );
+    const list = conversation_list([a, null, b]);
+    assert.deepEqual(
+        list.map(c => [c.title, c.messages, c.updated_at]),
+        [
+            ['New', 2, '2026-11-29T10:00:00.000Z'],
+            ['Old', 1, '2026-11-27T10:00:00.000Z']
+        ]
+    );
+    assert.equal(conversation_list([a, b], 1).length, 1);
 });
