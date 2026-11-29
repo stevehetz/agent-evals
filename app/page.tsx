@@ -1,77 +1,239 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
-import { all_runs, projects } from '@/lib/data';
+import { Term } from '@/components/term';
+import {
+    board_summaries,
+    DONE_DAYS,
+    DONE_SHOWN,
+    finished_at,
+    label_badges,
+    pr_of,
+    relative_time,
+    work_groups,
+    work_view
+} from '@/lib/boards.mjs';
+import { board_items, type BoardItem } from '@/lib/data';
 import { parse_db_date } from '@/lib/dates.mjs';
-import { money, percent, project_path, when } from '@/lib/format';
-import { overview } from '@/lib/stats.mjs';
 
-export default function HomePage() {
+export const metadata: Metadata = { title: 'Work · agent-console' };
+
+type Props = PageProps<'/'>;
+interface Group {
+    key: 'needs_you' | 'in_progress' | 'todo' | 'done';
+    title: string;
+    count: number;
+    rows: BoardItem[];
+    hidden: number;
+}
+interface Badge {
+    name: string;
+    tone: 'owner' | 'critical' | 'good' | 'muted';
+}
+
+function one(v: string | string[] | undefined): string {
+    return (Array.isArray(v) ? v[0] : v) || '';
+}
+
+/** The Work page's URL for a board (or all of them) and whether Done is shown whole. */
+function work_href(board: number | null, done_all = false): string {
+    const params = new URLSearchParams();
+    if (board !== null) params.set('board', String(board));
+    if (done_all) params.set('done', 'all');
+    const q = params.toString();
+    return q ? `/?${q}` : '/';
+}
+
+/** Every board of the owner in one table (#30, #36): read-only; changes are made on GitHub. */
+export default function WorkPage({ searchParams }: Props) {
     return (
         <>
-            <h1>Projects</h1>
-            <p className="sub">
-                Tracing and evaluation of AI agents. Each project is a GitHub repo whose agents
-                are Claude Code in GitHub Actions. Numbers are for the last 30 days. New to
-                this? <Link href="/about">How to read this</Link> explains the terms.
+            <h1>Work</h1>
+            <p className="page-note">
+                Every <Term id="board">board</Term>’s items in one table, by status: what needs
+                you, In Progress, Todo (in board order) and Done (the last {DONE_DAYS} days). Read
+                hourly from GitHub; change things there.
             </p>
-            <Suspense fallback={<p className="empty">Loading projects…</p>}>
-                <Projects />
+            <Suspense fallback={<p className="empty">Loading boards…</p>}>
+                <Work searchParams={searchParams} />
             </Suspense>
         </>
     );
 }
 
-async function Projects() {
+async function Work({ searchParams }: Pick<Props, 'searchParams'>) {
     await connection();
-    const list = await projects();
-    if (!list.length) {
-        return <div className="card empty">No projects yet (scripts/projects.mjs add).</div>;
+    const query = await searchParams;
+    let rows: BoardItem[];
+    try {
+        rows = await board_items();
+    } catch {
+        return (
+            <div className="card empty">
+                No board items yet: the collector hasn’t read the boards (it needs a token with
+                read:project).
+            </div>
+        );
     }
-    const rows = await Promise.all(
-        list.map(async p => {
-            const runs = await all_runs(p.project);
-            const o = overview(runs, { days: 30, order: p.agent_workflows });
-            const last = runs.reduce<string | null>(
-                (newest, r) =>
-                    !newest || parse_db_date(r.started_at) > parse_db_date(newest)
-                        ? r.started_at
-                        : newest,
-                null
-            );
-            return { p, totals: o.totals, last };
-        })
-    );
+    const wanted = Number(one(query.board));
+    const done_all = one(query.done) === 'all';
+    const all = work_view(rows);
+    const now = all.now;
+    const board = all.all_boards.some(b => b.board === wanted) ? wanted : null;
+    const view = board === null ? all : work_view(rows, { now, board });
+    const groups = work_groups(view, { done_all }) as Group[];
+    const summaries = board_summaries(all);
+
+    if (!all.all_boards.length) {
+        return <div className="card empty">No boards with items yet.</div>;
+    }
 
     return (
-        <div className="project-list">
-            {rows.map(({ p, totals, last }) => (
-                <Link key={p.project} href={project_path(p.project)} className="card project-card">
-                    <div className="project-head">
-                        <h2>{p.name}</h2>
-                        <span className="sub-inline">{p.repo}</span>
-                    </div>
-                    {p.description && <p className="project-desc">{p.description}</p>}
-                    <dl className="project-stats">
-                        <div>
-                            <dt>Runs</dt>
-                            <dd className="num">{totals.runs.toLocaleString('en-US')}</dd>
-                        </div>
-                        <div>
-                            <dt>Cost</dt>
-                            <dd className="num">{money(totals.cost, 0)}</dd>
-                        </div>
-                        <div>
-                            <dt>Success</dt>
-                            <dd className="num">{percent(totals.success_rate)}</dd>
-                        </div>
-                        <div>
-                            <dt>Last run</dt>
-                            <dd className="num">{last ? `${when(last)} UTC` : '–'}</dd>
-                        </div>
-                    </dl>
-                </Link>
+        <>
+            <nav className="controls" aria-label="Boards">
+                <div className="seg wrap">
+                    <Link
+                        href={work_href(null, done_all)}
+                        aria-current={board === null ? 'true' : undefined}
+                    >
+                        All
+                    </Link>
+                    {all.all_boards.map(b => (
+                        <Link
+                            key={b.board}
+                            href={work_href(b.board, done_all)}
+                            aria-current={board === b.board ? 'true' : undefined}
+                        >
+                            {b.title}
+                        </Link>
+                    ))}
+                </div>
+            </nav>
+            <p className="work-summary">
+                <span className="muted">Todo · In Progress · Done:</span>
+                {summaries.map(s => (
+                    <Link
+                        key={s.board}
+                        href={work_href(s.board)}
+                        aria-current={board === s.board ? 'true' : undefined}
+                    >
+                        {s.title}{' '}
+                        <span className="num">
+                            {s.todo} · {s.in_progress} · {s.done}
+                        </span>
+                    </Link>
+                ))}
+            </p>
+
+            {groups.map(g => (
+                <details key={g.key} className="card work-group" open>
+                    <summary>
+                        <h2>
+                            {g.key === 'needs_you' ? <Term id="needs_you">{g.title}</Term> : g.title}{' '}
+                            <span className="muted num">{g.count}</span>
+                        </h2>
+                    </summary>
+                    {g.rows.length ? (
+                        <WorkTable rows={g.rows} done={g.key === 'done'} now={now} />
+                    ) : (
+                        <p className="muted">
+                            {g.key === 'needs_you' ? 'Nothing waiting on you.' : 'None'}
+                        </p>
+                    )}
+                    {g.key === 'done' && g.hidden > 0 && (
+                        <p className="work-more">
+                            <Link href={work_href(board, true)}>Show all {g.count}</Link>
+                        </p>
+                    )}
+                    {g.key === 'done' && done_all && g.count > DONE_SHOWN && (
+                        <p className="work-more">
+                            <Link href={work_href(board)}>Show the {DONE_SHOWN} newest</Link>
+                        </p>
+                    )}
+                </details>
             ))}
-        </div>
+        </>
+    );
+}
+
+/** One group's rows: Title, Project, Labels, PR and Updated (when it closed, for Done). */
+function WorkTable({ rows, done, now }: { rows: BoardItem[]; done: boolean; now: number }) {
+    return (
+        <table className="work-table">
+            <thead>
+                <tr>
+                    <th className="c-title">Title</th>
+                    <th className="c-project">Project</th>
+                    <th className="c-labels wide">Labels</th>
+                    <th className="c-pr wide">PR</th>
+                    <th className="c-updated wide">{done ? 'Closed' : 'Updated'}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {rows.map(item => (
+                    <Row key={item.item_id} item={item} done={done} now={now} />
+                ))}
+            </tbody>
+        </table>
+    );
+}
+
+function Row({ item, done, now }: { item: BoardItem; done: boolean; now: number }) {
+    const ref = item.repo && item.number ? `${item.repo.split('/')[1]}#${item.number}` : 'draft';
+    const badges = label_badges(item) as Badge[];
+    const pr = pr_of(item);
+    const when = done ? finished_at(item) : parse_db_date(item.updated_at);
+    const iso = Number.isFinite(when) ? new Date(when).toISOString() : undefined;
+    const labels = badges.length ? <Labels badges={badges} /> : null;
+    const pr_link = pr ? <PrLink pr={pr} /> : null;
+    return (
+        <tr>
+            <td className="c-title">
+                <div className="work-title">
+                    {item.url ? <a href={item.url}>{item.title}</a> : item.title}{' '}
+                    <span className="work-ref num">{ref}</span>
+                </div>
+                {(labels || pr_link) && (
+                    <div className="work-sub">
+                        {labels}
+                        {pr_link}
+                    </div>
+                )}
+            </td>
+            <td className="c-project">
+                {item.board_title || <span className="muted">{item.repo}</span>}
+            </td>
+            <td className="c-labels wide">{labels}</td>
+            <td className="c-pr wide">{pr_link}</td>
+            <td className="c-updated wide muted">
+                <time dateTime={iso}>{relative_time(when, now)}</time>
+            </td>
+        </tr>
+    );
+}
+
+/** Labels by meaning, always with their word: a dot for the owner's and the review's. */
+function Labels({ badges }: { badges: Badge[] }) {
+    return (
+        <span className="work-labels">
+            {badges.map(b => (
+                <span key={b.name} className={`label tone-${b.tone}`}>
+                    {b.tone !== 'muted' && <span className="dot" aria-hidden="true" />}
+                    {b.name}
+                </span>
+            ))}
+        </span>
+    );
+}
+
+function PrLink({ pr }: { pr: { number: number; state: string; url: string } }) {
+    return (
+        <span className="work-pr">
+            <a href={pr.url} className="num">
+                #{pr.number}
+            </a>{' '}
+            <span className="muted">{pr.state}</span>
+        </span>
     );
 }

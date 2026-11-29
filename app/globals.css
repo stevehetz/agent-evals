@@ -492,35 +492,58 @@ details.data-table {
     border-color: var(--critical);
 }
 
-/* Projects list */
-.project-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 16px;
+/* The Evals pages' project picker (#49) and the All table */
+.evals-bar {
+    margin-bottom: 12px;
 }
-@media (max-width: 400px) {
-    .project-list {
-        grid-template-columns: 1fr;
-    }
+.picker {
+    position: relative;
+    display: inline-block;
+    font-size: 14px;
 }
-.project-card {
+.picker summary,
+.picker-summary {
+    display: inline-block;
+    list-style: none;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface) var(--caret) no-repeat right 12px center / 12px 12px;
+    padding: 6px 34px 6px 10px;
+    cursor: pointer;
+}
+.picker summary::-webkit-details-marker {
+    display: none;
+}
+.picker-menu {
+    position: absolute;
+    z-index: 3;
+    top: calc(100% + 4px);
+    left: 0;
+    min-width: 240px;
+    margin: 0;
+    padding: 4px 0;
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+.picker-menu a {
     display: block;
+    padding: 6px 12px;
     color: var(--ink);
-    margin: 0;
+    white-space: nowrap;
 }
-.project-card:hover {
+.picker-menu a:hover,
+.picker-menu a:focus-visible {
+    background: var(--hover);
     text-decoration: none;
-    border-color: var(--accent);
 }
-.project-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
+.picker-menu a[aria-current='page'] {
+    font-weight: 600;
 }
-.project-head h2 {
-    margin: 0;
+.projects-table th a.sort {
+    color: inherit;
 }
 .sub-inline {
     color: var(--ink-2);
@@ -529,35 +552,13 @@ details.data-table {
 .project-desc {
     color: var(--ink-2);
     font-size: 14px;
-    margin: 6px 0 0;
-}
-.project-stats {
-    display: grid;
-    grid-template-columns: repeat(4, auto);
-    gap: 8px 16px;
-    margin: 14px 0 0;
-}
-.project-stats dt {
-    color: var(--ink-2);
-    font-size: 12px;
-}
-.project-stats dd {
-    margin: 0;
-    font-weight: 600;
+    margin: 0 0 16px;
 }
 
-/* A project's header: crumb, name, repo, and its Overview / Runs tabs */
+/* A project's header: name, repo, and its Overview / Runs tabs */
 .project-header {
     margin-bottom: 20px;
     border-bottom: 1px solid var(--border);
-}
-.crumbs {
-    font-size: 13px;
-    color: var(--ink-2);
-    margin-bottom: 4px;
-}
-.crumbs a {
-    color: var(--ink-2);
 }
 .project-header .sub {
     margin-bottom: 12px;

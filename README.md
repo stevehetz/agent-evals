@@ -43,8 +43,16 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-- **Projects:** each GitHub repo measured, with its runs, cost and success over 30 days.
-- **A project's overview:** agent runs, cost, success rate and median run time for 7, 30 or 90
+- **Work** (`/`, the home page, #30): every one of the owner's Project boards in one view, read-only:
+  one table like GitHub's table view, grouped (collapsibly) into **Needs you** (issues labelled
+  `needs-owner`, `agent-stuck` or `you`, and open PRs labelled `needs-owner`), In Progress,
+  Todo (by board, in board order) and Done (the last 14 days, the 10 newest unless "Show all"),
+  with each item's project, labels, PR and last update; filterable by board, with each board's
+  counts above it. Changes are made on GitHub.
+- **Evals** (`/evals`, #49): every GitHub repo measured, in one table (its runs, cost, success
+  and last run over 30 days, sortable by any column). A "Project" menu at the top of every
+  Evals page switches to another project on the same tab, or back to All.
+- **A project's overview** (`/evals/<project>`): its description, agent runs, cost, success rate and median run time for 7, 30 or 90
   days or all time; runs and cost per day; a table by agent.
 - **Runs:** every agent job of the project, newest first, filtered by agent, outcome or PR.
 - **A run:** its cost, turns, model and links, and its trace: the job's steps as a waterfall,
@@ -60,12 +68,6 @@ npm run dev        # http://localhost:3000
   how good is the **code** by the repo's own `AGENTS.md`. Each judge's pass rate, its pass rate
   by week, the failed judgments with the judge's reasoning, and how often each judge agrees with
   hand labels, which keep the judges honest.
-- **Work** (`/work`, #30): every one of the owner's Project boards in one view, read-only:
-  one table like GitHub's table view, grouped (collapsibly) into **Needs you** (issues labelled
-  `needs-owner`, `agent-stuck` or `you`, and open PRs labelled `needs-owner`), In Progress,
-  Todo (by board, in board order) and Done (the last 14 days, the 10 newest unless "Show all"),
-  with each item's project, labels, PR and last update; filterable by board, with each board's
-  counts above it. Changes are made on GitHub.
 
 - **How to read this** (`/about`, linked from the header): what agent-console is, where the data
   comes from, how a project is added, and a glossary of every term. Each project page opens

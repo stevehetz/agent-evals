@@ -7,7 +7,7 @@ import { eval_summary } from '@/lib/eval-stats.mjs';
 import { day_label, money, percent, project_path, repo_url } from '@/lib/format';
 import { JUDGE_MODEL } from '@/lib/judges.mjs';
 
-type Props = PageProps<'/p/[project]/evals'>;
+type Props = PageProps<'/evals/[project]/evals'>;
 
 export default function EvalsPage({ params }: Props) {
     return (

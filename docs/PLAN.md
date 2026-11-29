@@ -72,17 +72,20 @@ reviewer they measure), on Claude Haiku 5.5 with structured outputs, about $0.00
 Each judge is versioned in `judges`; results keep the judge version and model, so a changed
 rubric doesn't mix with older scores. A small hand-labelled set (`labels`, filled in by the
 owner in InvokeDB's grid) checks the judges themselves: agreement, and whether a judge errs
-stricter or looser. Rules in `lib/judges.mjs`; the page is `/p/<project>/evals`.
+stricter or looser. Rules in `lib/judges.mjs`; the page is `/evals/<project>/evals`.
 
 ## The app (Next.js)
 
 - Server side only talks to InvokeDB (API key in env, never in the browser).
-- Pages: overview (runs, cost, pass rate, time to signal), runs list and a run's trace
-  (waterfall of spans), work items, evals (scores by judge over time, worst cases), judges.
+- Nav (#49): Work (the home page, `/`) · Evals (`/evals`) · How to read this.
+- Evals pages, under `/evals`: All (every project in one sortable table) and, per project
+  (`/evals/<project>`), its overview (runs, cost, pass rate), runs list and a run's trace
+  (waterfall of spans), time to signal, and evals (scores by judge over time, worst cases). A
+  Project menu on each switches project and keeps the tab.
 - Readable without the jargon (#27): each project page opens with one line on what it answers,
   terms carry a tooltip with their definition, and `/about` (How to read this) explains the
   data and renders the glossary. Every definition lives in `lib/glossary.ts`.
-- **Work** (`/work`, #30, read-only): every board of the owner (one per repo) in one table
+- **Work** (`/`, #30, the home page since #49, read-only): every board of the owner (one per repo) in one table
   grouped Needs you / In Progress / Todo / Done (#36), from `board_items` (rules in
   `lib/boards.mjs`).
   The start of this app becoming the pipeline's console; writing back to GitHub comes later,

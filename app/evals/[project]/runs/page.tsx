@@ -9,7 +9,7 @@ import { agent_color, duration, money, project_path, repo_url, when } from '@/li
 
 const OUTCOMES = ['success', 'error', 'cancelled'];
 
-type Props = PageProps<'/p/[project]/runs'>;
+type Props = PageProps<'/evals/[project]/runs'>;
 
 function one(v: string | string[] | undefined): string {
     return (Array.isArray(v) ? v[0] : v) || '';

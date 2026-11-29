@@ -1,13 +1,15 @@
-import Link from 'next/link';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { ProjectTabs } from '@/components/project-tabs';
 import { project as get_project } from '@/lib/data';
 import { project_path, repo_url } from '@/lib/format';
 
-type Props = LayoutProps<'/p/[project]'>;
+type Props = LayoutProps<'/evals/[project]'>;
 
-/** Every project page sits under its header: Projects / name, the repo, and its tabs. */
+/**
+ * Every project page sits under its header: name, the repo, and its tabs (the picker above it
+ * is the Evals layout's). Its description is on its overview.
+ */
 export default function ProjectLayout({ children, params }: Props) {
     return (
         <>
@@ -27,12 +29,8 @@ async function ProjectHeader({ params }: { params: Props['params'] }) {
     if (!p) return null;
     return (
         <header className="project-header">
-            <div className="crumbs">
-                <Link href="/">Projects</Link> /
-            </div>
             <h1>{p.name}</h1>
             <p className="sub">
-                {p.description ? `${p.description} ` : ''}
                 <a href={repo_url(p.repo)}>{p.repo}</a>
             </p>
             <ProjectTabs base={project_path(p.project)} />
@@ -43,9 +41,6 @@ async function ProjectHeader({ params }: { params: Props['params'] }) {
 function HeaderShell() {
     return (
         <header className="project-header">
-            <div className="crumbs">
-                <Link href="/">Projects</Link> /
-            </div>
             <h1>&nbsp;</h1>
             <p className="sub">&nbsp;</p>
         </header>
