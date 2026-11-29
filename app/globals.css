@@ -582,6 +582,49 @@ h1.page-title {
 .badge.stuck::before {
     background: var(--critical);
 }
+
+/* Evals (#5): verdicts as a dot plus their word */
+.badge.fail::before,
+.badge.not_met::before,
+.badge.major::before {
+    background: var(--critical);
+}
+.badge.met::before {
+    background: var(--good);
+}
+.badge.partly::before,
+.badge.minor::before {
+    background: var(--warning);
+}
+.judgments {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+.judgments > li {
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
+}
+.judgments > li:first-child {
+    border-top: 0;
+}
+.judgment-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+}
+.judgments p {
+    margin: 6px 0;
+}
+.judgments details ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+}
+.judgments details li {
+    margin: 4px 0;
+    overflow-wrap: anywhere;
+}
 .tile-note {
     color: var(--ink-2);
     font-size: 12px;

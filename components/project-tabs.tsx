@@ -9,7 +9,8 @@ export function ProjectTabs({ base }: { base: string }) {
     const tabs = [
         { href: base, label: 'Overview', on: path === base },
         { href: `${base}/runs`, label: 'Runs', on: path.startsWith(`${base}/runs`) },
-        { href: `${base}/signal`, label: 'Time to signal', on: path === `${base}/signal` }
+        { href: `${base}/signal`, label: 'Time to signal', on: path === `${base}/signal` },
+        { href: `${base}/evals`, label: 'Evals', on: path === `${base}/evals` }
     ];
     return (
         <nav className="tabs" aria-label="Project">

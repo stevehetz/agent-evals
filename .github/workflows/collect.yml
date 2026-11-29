@@ -1,11 +1,13 @@
-# Runs the collector (`npm run collect`) every hour for every active project, so new agent runs
-# and work items reach InvokeDB, and the app, without anyone running it locally (#6). It's
-# idempotent per project, so a late or doubled run only adds what's new.
+# Runs the collector (`npm run collect`), then the LLM judges (`npm run judge`, #5), every hour
+# for every active project, so new agent runs, work items and judgments reach InvokeDB, and the
+# app, without anyone running them locally (#6). Both are idempotent per project, so a late or
+# doubled run only adds what's new.
 #
 # Secrets: INVOKEDB_API_KEY (a read-write key for all tables, like `.env.local`'s) and
-# INVOKEDB_BASE; without the key the run says so and stops. GitHub is read with the workflow
-# token, or COLLECT_GITHUB_TOKEN when set (a token that can read the projects' Actions logs, if
-# the workflow token can't read another repo's).
+# INVOKEDB_BASE; without the key the run says so and stops. ANTHROPIC_API_KEY for the judges
+# (the agent-evals workspace, capped at $5 a month); without it only the judges are skipped.
+# GitHub is read with the workflow token, or COLLECT_GITHUB_TOKEN when set (a token that can
+# read the projects' Actions logs, if the workflow token can't read another repo's).
 name: Collect
 
 on:
@@ -20,6 +22,8 @@ on:
 permissions:
   contents: read
   actions: read
+  pull-requests: read
+  issues: read
 
 concurrency:
   group: collect
@@ -66,3 +70,25 @@ jobs:
             npm run -s collect | tee collect.log
           fi
           { echo '### Collected'; echo '```'; tail -n 30 collect.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # The LLM judges (#5) on the PRs that finished since the last run, at most 20 an hour
+      # (a few tenths of a cent each). Skipped without ANTHROPIC_API_KEY.
+      - if: steps.secrets.outputs.ok == 'true'
+        name: Judge
+        env:
+          INVOKEDB_API_KEY: ${{ secrets.INVOKEDB_API_KEY }}
+          INVOKEDB_BASE: ${{ secrets.INVOKEDB_BASE }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.COLLECT_GITHUB_TOKEN || github.token }}
+          PROJECT: ${{ inputs.project }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::notice::ANTHROPIC_API_KEY isn't set, so the judges don't run."
+            exit 0
+          fi
+          if [ -n "$PROJECT" ]; then
+            npm run -s judge -- --limit 20 --project "$PROJECT" | tee judge.log
+          else
+            npm run -s judge -- --limit 20 | tee judge.log
+          fi
+          { echo '### Judged'; echo '```'; tail -n 30 judge.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

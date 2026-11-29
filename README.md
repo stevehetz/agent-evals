@@ -50,6 +50,11 @@ npm run dev        # http://localhost:3000
   slowest items. Below them, **escaped defects**: the escape rate (escaped / decided merged
   items) per day or week of the merge, and each escape with what fixed it (linked), its kind
   and the files they share.
+- **Evals:** three LLM judges (Claude Haiku 5.5) score every finished agent PR: did it stay in
+  its issue's **scope**, does it meet each **"Done when"** item (with a quote from the diff), and
+  how good is the **code** by the repo's own `AGENTS.md`. Each judge's pass rate, its pass rate
+  by week, the failed judgments with the judge's reasoning, and how often each judge agrees with
+  hand labels, which keep the judges honest.
 
 It reads InvokeDB on the server only (the key is never sent to the browser).
 
@@ -85,6 +90,22 @@ PR label, every PR with that label a `work_items` row with its time-to-signal ti
 by hand: Actions → Collect → Run workflow, optionally for one project). It needs the repo
 secrets `INVOKEDB_API_KEY` (read-write, all tables) and `INVOKEDB_BASE`; without them it
 notes that and stops.
+
+## Judging
+
+```sh
+npm run judge -- --dry-run --limit 5      # build the prompts, print their sizes, call nothing
+npm run judge [-- --project my-app] [-- --pr 424] [-- --limit 20]
+npm run judge -- --sample-labels 15       # add 15 PRs to the labels table for hand labels
+```
+
+Needs `ANTHROPIC_API_KEY` in `.env.local` (and as a repo secret for the hourly run, which
+judges up to 20 new PRs after collecting). Each judge reads the PR's issue, the repo owner's
+comments on it, the PR's description and diff (and, for code quality, the repo's `AGENTS.md`
+at the PR's base) and answers in a fixed JSON shape. A PR is judged once per judge version:
+change a rubric in `lib/judges.mjs`, bump its `version`, and the next run judges every PR again
+at that version. To check the judges, fill in `passed` (1 or 0) on the `labels` rows in
+InvokeDB; the Evals page shows each judge's agreement with you.
 
 ### Escaped defects: the rules and their limits
 

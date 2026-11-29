@@ -120,6 +120,47 @@ export async function work_items(project: string): Promise<WorkItem[]> {
     })) as WorkItem[];
 }
 
+export interface EvalResult {
+    _id: string;
+    result_id: string;
+    pr: number;
+    judge: string;
+    judge_version: number;
+    score: number | null;
+    passed: number | null;
+    reasoning: string;
+    details: string | null;
+    judge_model: string | null;
+    judged_at: string;
+    cost_usd: number | null;
+    project: string;
+}
+
+export interface Label {
+    _id: string;
+    project: string;
+    pr: number;
+    judge: string;
+    passed: number | null;
+    note: string | null;
+}
+
+/** Every judge result of a project (#5; cached a few minutes). */
+export async function eval_results(project: string): Promise<EvalResult[]> {
+    'use cache';
+    cacheLife('minutes');
+    return (await db().query_all(TABLE.eval_results, {
+        filters: [in_project(project)]
+    })) as EvalResult[];
+}
+
+/** The owner's hand labels for a project's judges (#5). */
+export async function labels(project: string): Promise<Label[]> {
+    'use cache';
+    cacheLife('minutes');
+    return (await db().query_all(TABLE.labels, { filters: [in_project(project)] })) as Label[];
+}
+
 /** One page of a project's runs, newest first. */
 export async function runs_page(
     project: string,
