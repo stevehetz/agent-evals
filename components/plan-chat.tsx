@@ -1,0 +1,290 @@
+'use client';
+
+// The Plan with Claude chat (#44). Talks to the bridge on the owner's Mac mini straight from the
+// browser (bridge/README.md): GET /health to see whether it's reachable, POST /plan for each
+// turn, streamed as server-sent events. Draft issues come back as cards; filing them is #45.
+import { useEffect, useRef, useState } from 'react';
+import { plan_repos, sse_parser, visible_text } from '@/lib/plan-stream.mjs';
+
+interface Draft {
+    repo: string | null;
+    title: string;
+    labels: string[];
+    body: string;
+}
+
+interface Turn {
+    role: 'you' | 'claude';
+    text: string;
+    tools: string[];
+    drafts: Draft[];
+    error?: string;
+    done: boolean;
+}
+
+// offline: no answer (this device isn't on Tailscale, or the Mac mini or the bridge is down);
+// refused: the bridge answered but turned this device away (another Tailscale user)
+type Status = 'checking' | 'online' | 'offline' | 'refused';
+
+/** A network failure in plain words, not the browser's "Failed to fetch" / "Load failed". */
+const LOST = 'Lost the connection to the bridge. Check that this device is on Tailscale and the Mac mini is awake, then try again.';
+
+export function PlanChat({ bridge }: { bridge: string }) {
+    const [status, setStatus] = useState<Status>('checking');
+    const [why, setWhy] = useState('');
+    const [attempt, setAttempt] = useState(0);
+    // The repos come from the bridge: the ones it has a checkout of
+    const [repos, setRepos] = useState<string[]>([]);
+    const [repo, setRepo] = useState('');
+    const [prompt, setPrompt] = useState('');
+    const [turns, setTurns] = useState<Turn[]>([]);
+    const [sessionId, setSessionId] = useState<string | null>(null);
+    const [running, setRunning] = useState(false);
+    const abort = useRef<AbortController | null>(null);
+
+    useEffect(() => {
+        const c = new AbortController();
+        const timer = setTimeout(() => c.abort(), 3000);
+        fetch(`${bridge}/health`, { signal: c.signal })
+            .then(async r => {
+                if (r.status === 403) {
+                    const body = await r.json().catch(() => ({}));
+                    setWhy(body.error || '');
+                    return setStatus('refused');
+                }
+                const health = r.ok ? await r.json() : null;
+                const list = plan_repos((health?.repos || []).map((x: string) => ({ repo: x })));
+                if (!list.length) return setStatus('offline');
+                setRepos(list);
+                setRepo(list[0]);
+                setStatus('online');
+            })
+            .catch(() => setStatus('offline'))
+            .finally(() => clearTimeout(timer));
+        return () => c.abort();
+    }, [bridge, attempt]);
+
+    // Changes the last turn, Claude's reply; a no-op when there's none (after New conversation)
+    const update = (fn: (t: Turn) => Turn) =>
+        setTurns(all => {
+            const last = all[all.length - 1];
+            return last?.role === 'claude' ? [...all.slice(0, -1), fn(last)] : all;
+        });
+
+    async function send() {
+        const text = prompt.trim();
+        if (!text || running) return;
+        setPrompt('');
+        setRunning(true);
+        setTurns(all => [
+            ...all,
+            { role: 'you', text, tools: [], drafts: [], done: true },
+            { role: 'claude', text: '', tools: [], drafts: [], done: false }
+        ]);
+        const c = new AbortController();
+        abort.current = c;
+        try {
+            const res = await fetch(`${bridge}/plan`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ repo, prompt: text, session_id: sessionId }),
+                signal: c.signal
+            });
+            if (!res.ok || !res.body) {
+                const why = await res.json().catch(() => ({}));
+                throw new Error(why.error || `the bridge answered ${res.status}`);
+            }
+            const parser = sse_parser();
+            const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+            for (;;) {
+                const { value, done } = await reader.read();
+                if (done || c.signal.aborted) break;
+                for (const e of parser.feed(value)) {
+                    // Nothing from a turn that was stopped or reset
+                    if (c.signal.aborted) break;
+                    if (e.type === 'session') setSessionId(e.session_id);
+                    else if (e.type === 'text') update(t => ({ ...t, text: t.text + e.delta }));
+                    else if (e.type === 'tool') update(t => ({ ...t, tools: [...t.tools, `${e.name} ${e.detail}`.trim()] }));
+                    else if (e.type === 'denied') update(t => ({ ...t, tools: [...t.tools, `${e.name}: not allowed`] }));
+                    else if (e.type === 'drafts') update(t => ({ ...t, drafts: e.drafts }));
+                    else if (e.type === 'result') {
+                        if (e.session_id) setSessionId(e.session_id);
+                        update(t => ({ ...t, text: e.text || t.text, error: e.is_error ? 'Claude stopped with an error' : t.error }));
+                    } else if (e.type === 'error') update(t => ({ ...t, error: e.message }));
+                }
+            }
+        } catch (err) {
+            // fetch and stream reads reject with a TypeError when the network drops
+            const message = c.signal.aborted
+                ? 'Stopped.'
+                : err instanceof TypeError
+                  ? LOST
+                  : err instanceof Error
+                    ? err.message
+                    : String(err);
+            update(t => ({ ...t, error: message }));
+        } finally {
+            update(t => ({ ...t, done: true }));
+            setRunning(false);
+            abort.current = null;
+        }
+    }
+
+    function reset() {
+        abort.current?.abort();
+        setTurns([]);
+        setSessionId(null);
+    }
+
+    if (status === 'checking') return <p className="empty">Looking for the bridge…</p>;
+    if (status === 'offline' || status === 'refused') {
+        return (
+            <div className="card">
+                {status === 'offline' ? (
+                    <p>
+                        <strong>Can’t reach the bridge from this device.</strong> Planning runs on the
+                        Mac mini, so connect this device to Tailscale. If it already is, the Mac mini
+                        may be asleep or the bridge stopped (<code>pm2 status console-bridge</code>).
+                    </p>
+                ) : (
+                    <p>
+                        <strong>The bridge turned this device away</strong>
+                        {why ? ` (${why})` : ''}. Only the owner’s Tailscale account can plan.
+                    </p>
+                )}
+                <p>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setStatus('checking');
+                            setAttempt(a => a + 1);
+                        }}
+                    >
+                        Try again
+                    </button>
+                </p>
+                <p className="muted">Looking at {bridge}</p>
+            </div>
+        );
+    }
+
+    return (
+        <div className="plan">
+            <div className="controls">
+                <select
+                    value={repo}
+                    onChange={e => {
+                        setRepo(e.target.value);
+                        reset();
+                    }}
+                    aria-label="Repo"
+                    disabled={running}
+                >
+                    {repos.map(r => (
+                        <option key={r} value={r}>
+                            {r}
+                        </option>
+                    ))}
+                </select>
+                <button type="button" onClick={reset} disabled={!turns.length || running}>
+                    New conversation
+                </button>
+            </div>
+
+            <ol className="plan-turns">
+                {turns.map((t, i) => (
+                    <li key={i} className={`plan-turn ${t.role}`}>
+                        <div className="plan-who">{t.role === 'you' ? 'You' : 'Claude'}</div>
+                        {t.tools.length > 0 && (
+                            <details className="plan-tools">
+                                <summary>
+                                    {t.tools.length} step{t.tools.length === 1 ? '' : 's'}
+                                    {!t.done ? '…' : ''}
+                                </summary>
+                                <ul>
+                                    {t.tools.map((x, j) => (
+                                        <li key={j}>{x}</li>
+                                    ))}
+                                </ul>
+                            </details>
+                        )}
+                        <div className="plan-text">
+                            {visible_text(t.text) || (t.done ? '' : 'Thinking…')}
+                        </div>
+                        {t.error && <p className="plan-error">{t.error}</p>}
+                        {t.drafts.length > 0 && (
+                            <div className="plan-drafts">
+                                {t.drafts.map((d, j) => (
+                                    <DraftCard key={j} draft={d} repo={repo} />
+                                ))}
+                            </div>
+                        )}
+                    </li>
+                ))}
+            </ol>
+
+            <form
+                className="plan-input"
+                onSubmit={e => {
+                    e.preventDefault();
+                    send();
+                }}
+            >
+                <textarea
+                    value={prompt}
+                    onChange={e => setPrompt(e.target.value)}
+                    onKeyDown={e => {
+                        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send();
+                    }}
+                    placeholder={turns.length ? 'Answer, or ask for changes' : `What should we plan in ${repo}?`}
+                    rows={3}
+                    maxLength={8000}
+                    disabled={running}
+                    aria-label="Message"
+                />
+                {running ? (
+                    <button type="button" onClick={() => abort.current?.abort()}>
+                        Stop
+                    </button>
+                ) : (
+                    <button type="submit" disabled={!prompt.trim()}>
+                        Send
+                    </button>
+                )}
+            </form>
+        </div>
+    );
+}
+
+/** One draft issue, editable in place. Creating it on GitHub comes with #45. */
+function DraftCard({ draft, repo }: { draft: Draft; repo: string }) {
+    const [editing, setEditing] = useState(false);
+    const [title, setTitle] = useState(draft.title);
+    const [body, setBody] = useState(draft.body);
+    return (
+        <article className="card draft">
+            <div className="draft-head">
+                <span className="muted num">{draft.repo || repo}</span>
+                {draft.labels.map(l => (
+                    <span key={l} className="label">
+                        {l}
+                    </span>
+                ))}
+                <button type="button" className="link-button" onClick={() => setEditing(!editing)}>
+                    {editing ? 'Done' : 'Edit'}
+                </button>
+            </div>
+            {editing ? (
+                <>
+                    <input className="draft-title-input" value={title} onChange={e => setTitle(e.target.value)} aria-label="Title" />
+                    <textarea className="draft-body-input" value={body} onChange={e => setBody(e.target.value)} rows={14} aria-label="Body" />
+                </>
+            ) : (
+                <>
+                    <h3 className="draft-title">{title}</h3>
+                    <pre className="draft-body">{body}</pre>
+                </>
+            )}
+        </article>
+    );
+}

@@ -37,7 +37,7 @@ export default function EvalsPage({ searchParams }: Props) {
                 How each <Term id="project">project</Term>’s agents do: how much they run, what
                 they cost and how often they succeed, over the last 30 days. Pick one for its
                 runs, time to signal and judges. New to this?{' '}
-                <Link href="/about">How to read this</Link> explains the terms.
+                <Link href="/about">About</Link> explains the terms.
             </p>
             <Suspense fallback={<p className="empty">Loading projects…</p>}>
                 <Projects searchParams={searchParams} />

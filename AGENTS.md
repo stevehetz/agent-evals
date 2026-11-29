@@ -93,6 +93,19 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   access to Actions, Issues, Pull requests and Metadata on the pipeline repos. Without it the
   page says live runs are off and the stages come from the hourly labels; a repo GitHub won't
   read is named and falls back the same way.
+- **Sign in** (#38, `lib/auth.mjs` pure and tested, `lib/session.ts` `server-only`, routes
+  `app/auth/{login,callback,logout}`, the header's `components/account.tsx`): a hand-written
+  GitHub OAuth flow, scope `public_repo`, with a random `state` in a 10-minute httpOnly cookie.
+  Only `OWNER_LOGIN` (default `stevehetzl`) gets a session: a cookie with the login and token,
+  AES-GCM-sealed (key: SHA-256 of `AUTH_SECRET`) with its expiry inside, httpOnly, Secure,
+  SameSite=Lax, 7 days; anyone else goes back to `/work?signin=denied`. `session()` →
+  `{ login, token } | null` re-checks the login. Env vars (Vercel, Production only):
+  `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `AUTH_SECRET` (32+ characters), `OWNER_LOGIN`;
+  without the first three there's no Sign in link and the app is read-only as before. The
+  token never reaches a client component or a log. Nothing writes yet; a write must call
+  `session()` itself, never trust the header. The owner's OAuth App has the callback
+  `https://console.stevehetzel.com/auth/callback` (README, "Signing in"), so sign in there;
+  from the old `agent-evals-app.vercel.app` host GitHub refuses the `redirect_uri`.
 - **The bridge** (#43, `bridge/`, read `bridge/README.md`): a small Node service on the owner's
   Mac mini that runs `claude -p` (the owner's Claude subscription) for the **Plan with Claude**
   panel (#44), reachable only over the owner's Tailscale (`tailscale serve`, port 8443) and
@@ -105,14 +118,15 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
-  `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs` and `pipeline-stage.mjs` are pure (a
+  `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs` and
+  `auth.mjs` are pure (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
   trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
   and the slowest items; a merged PR and what followed it → its escape, and work items → the
   escape rate; a `projects` row → checked settings; milliseconds → '1 h 5 min' or
   '1.5h', re-exported by `format.ts`; a PR → a judge's prompt, its answer → a score; results
   and labels → the Evals page; a path → the project picker's links, projects → the All
-  table's sort) and have unit tests in
+  table's sort; settings and a cookie → the owner's session or none) and have unit tests in
   `test/` (`npm test`, `node:test`); new pure logic gets tests too. `github.mjs`,
   `invokedb.mjs` and `anthropic.mjs` are thin clients, `collect.mjs` and `scripts/judge.mjs`
   the orchestration.
@@ -123,7 +137,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `lib/data.ts` are `'use cache'` + `cacheLife('minutes')`. `lib/data.ts` imports
   `server-only`: the key must never reach the browser, and nothing named `NEXT_PUBLIC_*` holds
   it. Client components (`'use client'`) get plain data only (no functions as props).
-- Routes (#49; nav: Work · Evals · How to read this): `/` is Work (#30: every board of the
+- Routes (#49; nav: Work · Evals · About): `/` is Work (#30: every board of the
   owner, read-only, below); `/evals` is Evals' All (every project in one table: runs, cost,
   success, last run over 30 days, sortable by `?sort=&dir=`); `/evals/<project>` (overview,
   with the project's description), `/evals/<project>/runs`, `/evals/<project>/runs/<run_id>`,
@@ -131,8 +145,11 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   side by side from the PR's opening, so both are timed from it and the merge from the later;
   below it the escape rate per day or week of the merge, and the escapes with their evidence),
   `/evals/<project>/evals` (#5: each judge's pass rate, its agreement with the hand labels, pass
-  rates by week of the merge, the failed judgments with their reasoning) and `/about` (How to
-  read this: the data's source, the glossary, adding a project). Every Evals page opens with
+  rates by week of the merge, the failed judgments with their reasoning), `/auth/login`,
+  `/auth/callback` and `/auth/logout` (#38, sign in, below; the callback returns to `/`),
+  `/plan` (#44: Plan with Claude, owner only; the browser streams from the bridge on the Mac
+  mini at `NEXT_PUBLIC_BRIDGE_URL`, never the server; see `bridge/README.md`) and `/about`
+  (About: the data's source, the glossary, adding a project). Every Evals page opens with
   the Project menu (`components/project-picker.tsx`, from `app/evals/layout.tsx`; its links and
   the All table's sort are `lib/evals-nav.mjs`): a project keeps the current tab, All goes to
   `/evals`. Every read in `lib/data.ts` filters on the project (except `board_items`, which
