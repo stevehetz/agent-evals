@@ -1,6 +1,7 @@
 // Live reads from GitHub for the Work page (#50): each pipeline repo's agent runs in progress
 // or queued, its open PRs (head branch and labels) and their CI, cached about 30 s. Server-only:
-// GITHUB_READ_TOKEN (a fine-grained, read-only token) must never reach the browser. Without it,
+// GITHUB_READ_TOKEN (a classic token with `repo` and `read:project`, used only to read) must
+// never reach the browser. Without it,
 // `live_pipeline` says it's off and the page falls back to the stages from the labels.
 import 'server-only';
 import { cacheLife } from 'next/cache';

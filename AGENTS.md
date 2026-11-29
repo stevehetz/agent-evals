@@ -89,8 +89,9 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   A run names its PR by its PR list or its head branch, and its issue by a `<issue>-<slug>`
   branch or, for implement (dispatched on `main`), `#N` in its title. The "Running now" strip
   above the table lists every such run (hidden when none). It needs **`GITHUB_READ_TOKEN`**
-  (server-only, in Vercel's Production and Preview env vars): a fine-grained token with read
-  access to Actions, Issues, Pull requests and Metadata on the pipeline repos. Without it the
+  (server-only, in Vercel's Production and Preview env vars): a **classic** token with `repo`
+  and `read:project` (owner's call: the follow-up for live boards reads the user's Projects
+  with it, which a fine-grained token can't), used only to read. Without it the
   page says live runs are off and the stages come from the hourly labels; a repo GitHub won't
   read is named and falls back the same way.
 - **Sign in** (#38, `lib/auth.mjs` pure and tested, `lib/session.ts` `server-only`, routes
