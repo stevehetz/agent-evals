@@ -123,7 +123,7 @@ async function board_owners(): Promise<string[]> {
 /** Why the boards couldn't be read just now (#52), as a card. */
 const BOARDS_ERRORS: Record<string, string> = {
     rate_limit:
-        'GitHub is rate-limiting the boards read just now. Try again in a few minutes (Refresh, or reload).',
+        'GitHub is rate-limiting the boards read just now. Reload the page in a few minutes.',
     access: 'GitHub refused to show the boards: GITHUB_READ_TOKEN needs to be a classic token with repo and read:project.',
     error: 'Couldn’t read the boards from GitHub just now. Try again in a minute.'
 };
