@@ -36,8 +36,6 @@ export default function AboutPage() {
                         rate, each run’s trace, time to signal, escaped defects and what the LLM
                         judges make of each PR. Pick a project from the Project menu.
                     </dd>
-                    <dt>About</dt>
-                    <dd>This page, and the glossary below.</dd>
                 </dl>
             </section>
 
