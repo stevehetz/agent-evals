@@ -74,18 +74,31 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   table grouped Needs you / In Progress / Todo / Done (an item in Needs you isn't repeated;
   Done newest first, 10 rows unless `?done=all`), labels coloured by `label_tone`. It's read-only
   (owner's call, 2026-11-29); this app is meant to become the pipeline's console.
+- **Sign in** (#38, `lib/auth.mjs` pure and tested, `lib/session.ts` `server-only`, routes
+  `app/auth/{login,callback,logout}`, the header's `components/account.tsx`): a hand-written
+  GitHub OAuth flow, scope `public_repo`, with a random `state` in a 10-minute httpOnly cookie.
+  Only `OWNER_LOGIN` (default `stevehetzl`) gets a session: a cookie with the login and token,
+  AES-GCM-sealed (key: SHA-256 of `AUTH_SECRET`) with its expiry inside, httpOnly, Secure,
+  SameSite=Lax, 7 days; anyone else goes back to `/work?signin=denied`. `session()` →
+  `{ login, token } | null` re-checks the login. Env vars (Vercel, Production only):
+  `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `AUTH_SECRET` (32+ characters), `OWNER_LOGIN`;
+  without the first three there's no Sign in link and the app is read-only as before. The
+  token never reaches a client component or a log. Nothing writes yet; a write must call
+  `session()` itself, never trust the header. The owner's OAuth App has the callback
+  `https://agent-evals-app.vercel.app/auth/callback` (README, "Signing in").
 
 ## Code
 
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
-  `durations.mjs`, `judges.mjs` and `eval-stats.mjs` are pure (a
+  `durations.mjs`, `judges.mjs`, `eval-stats.mjs` and `auth.mjs` are pure (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
   trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
   and the slowest items; a merged PR and what followed it → its escape, and work items → the
   escape rate; a `projects` row → checked settings; milliseconds → '1 h 5 min' or
   '1.5h', re-exported by `format.ts`; a PR → a judge's prompt, its answer → a score; results
-  and labels → the Evals page) and have unit tests in
+  and labels → the Evals page; settings and a cookie → the owner's session or none) and have
+  unit tests in
   `test/` (`npm test`, `node:test`); new pure logic gets tests too. `github.mjs`,
   `invokedb.mjs` and `anthropic.mjs` are thin clients, `collect.mjs` and `scripts/judge.mjs`
   the orchestration.
@@ -102,7 +115,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   below it the escape rate per day or week of the merge, and the escapes with their evidence),
   `/p/<project>/evals` (#5: each judge's pass rate, its agreement with the hand labels, pass
   rates by week of the merge, the failed judgments with their reasoning), `/work` (#30: every
-  board of the owner, read-only, below) and `/about` (How to
+  board of the owner, read-only, below), `/auth/login`, `/auth/callback` and `/auth/logout`
+  (#38, sign in, below) and `/about` (How to
   read this: the data's source, the glossary, adding a project). Every read in `lib/data.ts`
   filters on the project (except `board_items`, which spans every board), and a run
   of another project reads as not found. `next.config.ts` redirects the pre-#11 `/runs` URLs to

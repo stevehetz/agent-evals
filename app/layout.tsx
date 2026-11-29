@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Account } from '@/components/account';
 import { Nav } from '@/components/nav';
 import './globals.css';
 
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
                         <a className="source" href="https://github.com/stevehetzl/agent-console">
                             Source
                         </a>
+                        <Account />
                     </div>
                 </header>
                 <main>{children}</main>

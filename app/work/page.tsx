@@ -62,9 +62,30 @@ export default function WorkPage({ searchParams }: Props) {
     );
 }
 
+/** What /auth/callback sends back when it gave no session (#38). */
+const SIGN_IN_NOTICES: Record<string, string> = {
+    denied: 'Only the owner can sign in; you can still read everything here.',
+    failed: 'Signing in didn’t work. Try again.'
+};
+
 async function Work({ searchParams }: Pick<Props, 'searchParams'>) {
     await connection();
     const query = await searchParams;
+    const signin = one(query.signin);
+    const notice = Object.hasOwn(SIGN_IN_NOTICES, signin) ? SIGN_IN_NOTICES[signin] : null;
+    return (
+        <>
+            {notice && (
+                <p className="card notice" role="status">
+                    {notice}
+                </p>
+            )}
+            <Boards query={query} />
+        </>
+    );
+}
+
+async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
     let rows: BoardItem[];
     try {
         rows = await board_items();

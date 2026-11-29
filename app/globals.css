@@ -145,6 +145,29 @@ main {
     color: var(--ink-2);
     font-size: 13px;
 }
+.account {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    color: var(--ink-2);
+    font-size: 13px;
+}
+.account-login {
+    color: var(--ink);
+    font-weight: 600;
+}
+.link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink-2);
+    font: inherit;
+    cursor: pointer;
+}
+.link-button:hover {
+    text-decoration: underline;
+}
 @media (max-width: 480px) {
     .top-inner {
         gap: 4px 14px;
@@ -490,6 +513,10 @@ details.data-table {
 }
 .error-box {
     border-color: var(--critical);
+}
+.notice {
+    color: var(--ink-2);
+    padding: 10px 16px;
 }
 
 /* Projects list */

@@ -87,6 +87,9 @@ stricter or looser. Rules in `lib/judges.mjs`; the page is `/p/<project>/evals`.
   `lib/boards.mjs`).
   The start of this app becoming the pipeline's console; writing back to GitHub comes later,
   if at all.
+- **Sign in with GitHub** (#38): owner only (`OWNER_LOGIN`), an encrypted session cookie with
+  the owner's token, so later writes (first: toggling the `agent` label from Work) can act as
+  them. Everyone else keeps the read-only view. Nothing writes yet.
 - A collector (a script, then a scheduled GitHub Action in this repo) pulls new runs since the
   last one, idempotent on `run_id`.
 - Later: a tracing SDK (`POST /api/traces`) for other agents; an InvokeDB webhook on
@@ -100,4 +103,7 @@ stricter or looser. Rules in `lib/judges.mjs`; the page is `/p/<project>/evals`.
   InvokeDB's admin area (no counted caps) or put it on Pro.
 - An Anthropic API key for the judges (`.env.local` and the repo secrets; done 2026-11-29, the
   Console workspace `agent-evals` capped at $5 a month).
+- For sign-in (#38): a GitHub OAuth App (callback
+  `https://agent-evals-app.vercel.app/auth/callback`) and `GITHUB_CLIENT_ID`,
+  `GITHUB_CLIENT_SECRET`, `AUTH_SECRET` and `OWNER_LOGIN` in Vercel (README, "Signing in").
 - Hand labels: about 15 PRs, `passed` 1 or 0 per judge in the `labels` table.
