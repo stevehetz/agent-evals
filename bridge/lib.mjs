@@ -99,9 +99,13 @@ export function plan_request(body, s) {
     return { repo, cwd, prompt, session_id };
 }
 
-/** The tools Claude gets: reading the repo and listing or viewing its issues, nothing else. */
+/**
+ * The tools Claude gets: reading the repo and listing or viewing its issues, nothing else. The
+ * file tools are scoped to the checkout (`./**`): a bare `Read` would allow any file on the Mac
+ * mini (`~/.ssh`, other projects' secrets), and dontAsk denies what isn't allowed.
+ */
 export const TOOLS = ['Read', 'Grep', 'Glob', 'Bash'];
-export const ALLOWED = ['Read', 'Grep', 'Glob', 'Bash(gh issue list:*)', 'Bash(gh issue view:*)'];
+export const ALLOWED = ['Read(./**)', 'Grep(./**)', 'Glob(./**)', 'Bash(gh issue list:*)', 'Bash(gh issue view:*)'];
 /** Files that may hold secrets are never read, in any repo. */
 export const DENIED = [
     'Read(**/.env*)',

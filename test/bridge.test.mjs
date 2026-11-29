@@ -92,6 +92,9 @@ test('claude_args: read-only tools, nothing asked, no settings or MCP, resume wh
     assert.equal(after('--append-system-prompt'), 'Plan me/app.');
     for (const a of ALLOWED) assert.ok(args.includes(a), a);
     for (const d of DENIED) assert.ok(args.includes(d), d);
+    // The file tools reach only the repo's checkout, never the rest of the Mac mini
+    for (const t of ['Read', 'Grep', 'Glob']) assert.ok(!ALLOWED.includes(t), `bare ${t}`);
+    assert.ok(ALLOWED.includes('Read(./**)'));
     // Bash is only allowed for listing and viewing issues
     assert.deepEqual(
         ALLOWED.filter(a => a.startsWith('Bash')),
