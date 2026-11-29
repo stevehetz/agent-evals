@@ -44,7 +44,8 @@ export function PlanChat({ bridge }: { bridge: string }) {
 
     useEffect(() => {
         const c = new AbortController();
-        const timer = setTimeout(() => c.abort(), 3000);
+        // A first Tailscale connection from another device can take a few seconds
+        const timer = setTimeout(() => c.abort(), 8000);
         fetch(`${bridge}/health`, { signal: c.signal })
             .then(async r => {
                 if (r.status === 403) {

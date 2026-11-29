@@ -28,8 +28,6 @@ async function CurrentAccount() {
     }
     return (
         <form className="account" method="post" action="/auth/logout">
-            {/* Plan with Claude (#44) is the owner's, so its link is here, not in the nav */}
-            <a href="/plan">Plan</a>
             <span className="account-login">{who.login}</span>
             <button type="submit" className="link-button">
                 Sign out

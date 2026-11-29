@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Account } from '@/components/account';
-import { Nav } from '@/components/nav';
+import { OwnerNav } from '@/components/owner-nav';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -19,7 +19,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
                         <Link href="/" className="brand">
                             agent-console
                         </Link>
-                        <Nav />
+                        <OwnerNav />
                         <a className="source" href="https://github.com/stevehetzl/agent-console">
                             Source
                         </a>
