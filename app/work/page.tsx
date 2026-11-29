@@ -7,7 +7,7 @@ import { AGENT_LABELS, COLUMNS, DONE_DAYS, labels_of, work_view } from '@/lib/bo
 import { board_items, type BoardItem } from '@/lib/data';
 import { when } from '@/lib/format';
 
-export const metadata: Metadata = { title: 'Work · agent-evals' };
+export const metadata: Metadata = { title: 'Work · agent-console' };
 
 /** Done items shown per board before the rest fold away. */
 const DONE_SHOWN = 10;

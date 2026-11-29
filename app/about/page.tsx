@@ -2,15 +2,16 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { entries, GROUPS } from '@/lib/glossary';
 
-export const metadata: Metadata = { title: 'How to read this · agent-evals' };
+export const metadata: Metadata = { title: 'How to read this · agent-console' };
 
-/** What agent-evals is, where its data comes from, the glossary and how a project is added. */
+/** What agent-console is, where its data comes from, the glossary and how a project is added. */
 export default function AboutPage() {
     return (
         <div className="prose">
             <h1>How to read this</h1>
             <p className="sub">
-                agent-evals measures AI coding agents at work: how often they succeed, what they
+                agent-console is the console for a team of AI coding agents: what they’re working
+                on across every board, and how they do it: how often they succeed, what they
                 cost, how long a change takes to prove itself, how many of their merges needed
                 fixing, and what LLM judges make of their pull requests.
             </p>

@@ -1,15 +1,20 @@
-# agent-evals
+# agent-console
 
-Evaluation, tracing and observability for AI agents, with the data stored in
-[InvokeDB](https://invokedb.com), "the database for you and your AI agents".
+The console for a team of AI coding agents: what they're working on across every repo's board,
+and how well they do it (evaluation, tracing and observability), with the data stored in
+[InvokeDB](https://invokedb.com), "the database for you and your AI agents". It's the companion
+to [agent-pipeline](https://github.com/stevehetzl/agent-pipeline), the reusable workflows the
+agents run in. Until 2026-11-29 it was called agent-evals.
 
-The first agent it measures is a real one: the Claude agents that build InvokeDB itself. They
-pick issues off a project board, open pull requests, revise after a Claude review, repair failed
-CI and merge (see InvokeDB's `AGENTS.md`). agent-evals collects those runs as traces, scores them
-with an LLM judge and shows how they're doing over time.
+The agents it measures are real ones: the Claude agents that build InvokeDB itself, this repo
+and more. They pick issues off a project board, open pull requests, revise after a Claude
+review, repair failed CI and merge (see InvokeDB's `AGENTS.md`). agent-console collects those
+runs as traces, scores them with LLM judges and shows how they're doing over time.
 
 ## What it does
 
+- **Work:** every repo's Project board in one view (Todo, In Progress, Done) and what needs the
+  owner.
 - **Agent tracing:** every agent run becomes a trace (`runs`) with its steps (`spans`): the
   workflow, the model, turns, tokens, cost, duration, errors.
 - **Evaluation harness:** datasets of cases (`eval_cases`) run against an agent, with the results
@@ -60,7 +65,7 @@ npm run dev        # http://localhost:3000
   board, and a **Needs you** list (issues labelled `needs-owner`, `agent-stuck` or `you`, and
   open PRs labelled `needs-owner`). Changes are made on GitHub.
 
-- **How to read this** (`/about`, linked from the header): what agent-evals is, where the data
+- **How to read this** (`/about`, linked from the header): what agent-console is, where the data
   comes from, how a project is added, and a glossary of every term. Each project page opens
   with one line on what it answers, and terms with a dotted underline show their definition on
   hover, focus or tap. The definitions live in one place, `lib/glossary.ts`.

@@ -5,8 +5,12 @@ design (data sources, tables, judges, app pages). Keep both current.
 
 ## What this is
 
-agent-evals: agent evaluation, tracing, LLM-as-a-judge, time to signal and an observability
-dashboard. The data lives in **InvokeDB** (https://invokedb.com, the owner's own product, repo
+agent-console (called agent-evals until 2026-11-29; the GitHub URLs redirect): the console for
+the agents that run on [agent-pipeline](https://github.com/stevehetzl/agent-pipeline): the
+work on every board (Work), and agent evaluation, tracing, LLM-as-a-judge, time to signal and
+an observability dashboard. Its own project slug is `agent-console` (`/p/agent-evals/*`
+redirects). Names that stay `agent-evals` belong to other services: the Vercel project and its
+domain, the read-only key `agent-evals-vercel`, and the Anthropic Console workspace. The data lives in **InvokeDB** (https://invokedb.com, the owner's own product, repo
 `stevehetzl/invokedb`, checked out at `~/dev/invokedb`) in the owner's personal account.
 
 **Projects** (#11): each project is a GitHub repo whose agents are Claude Code in GitHub Actions
@@ -137,7 +141,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   whose escape is decided, aren't looked at again. A merged PR's changed files (and those of
   its candidate fixes) are read only once its 7 days have passed and while its `escaped` is
   still null; rows from before #15 have none, so the next collect backfills them. `scripts/migrations/` holds one-off data changes (the 2026-11-28 one put the
-  pre-#11 rows under `invokedb`).
+  pre-#11 rows under `invokedb`; the 2026-11-29 one moved `agent-evals` rows, and the slug in
+  `eval_results.result_id`, to `agent-console`).
 - The agent runs: one per job whose `claude-code-action` step ran. A job's log names its PR,
   issue or branch in `PR:`/`ISSUE:`/`BRANCH:` env lines; the rest comes from the PRs' links.
 
@@ -151,7 +156,7 @@ update, since the admin area refuses an admin's own account).
 
 ## How work is tracked
 
-- Issues in this repo, in priority order on the project board **agent-evals**
+- Issues in this repo, in priority order on the project board **agent-console**
   (https://github.com/users/stevehetzl/projects/2). "What's next" is the top `Todo` item. The
   board adds new open issues by itself (filter `is:issue is:open`).
 - Every change has an issue; branch `<issue>-<slug>`, open a PR with `Closes #N`. Merge only when
