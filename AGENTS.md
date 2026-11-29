@@ -86,7 +86,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   without the first three there's no Sign in link and the app is read-only as before. The
   token never reaches a client component or a log. Nothing writes yet; a write must call
   `session()` itself, never trust the header. The owner's OAuth App has the callback
-  `https://agent-evals-app.vercel.app/auth/callback` (README, "Signing in").
+  `https://console.stevehetzel.com/auth/callback` (README, "Signing in"), so sign in there;
+  from the old `agent-evals-app.vercel.app` host GitHub refuses the `redirect_uri`.
 
 ## Code
 

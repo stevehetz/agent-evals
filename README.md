@@ -92,9 +92,11 @@ is a cookie holding the login and the GitHub token, encrypted (AES-GCM, key from
 Without the first three, there's no Sign in link and the app works as before. One-time setup:
 
 1. GitHub → Settings → Developer settings → **OAuth Apps** → New: homepage
-   `https://agent-evals-app.vercel.app`, callback URL
-   `https://agent-evals-app.vercel.app/auth/callback`. Generate a client secret.
-2. In the Vercel project `agent-evals` (Settings → Environment Variables, Production): the four
+   `https://console.stevehetzel.com`, callback URL
+   `https://console.stevehetzel.com/auth/callback`. Generate a client secret. Sign in on
+   that host: the `redirect_uri` is built from the request's host, and GitHub refuses one
+   from the old `agent-evals-app.vercel.app`.
+2. In the Vercel project `agent-console` (Settings → Environment Variables, Production): the four
    vars above, then redeploy. Previews have other hosts, which the OAuth App's callback won't
    accept, so leave them out of Preview.
 3. Locally: a second OAuth App with callback `http://localhost:3000/auth/callback` and its

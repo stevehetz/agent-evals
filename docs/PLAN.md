@@ -104,6 +104,6 @@ stricter or looser. Rules in `lib/judges.mjs`; the page is `/p/<project>/evals`.
 - An Anthropic API key for the judges (`.env.local` and the repo secrets; done 2026-11-29, the
   Console workspace `agent-evals` capped at $5 a month).
 - For sign-in (#38): a GitHub OAuth App (callback
-  `https://agent-evals-app.vercel.app/auth/callback`) and `GITHUB_CLIENT_ID`,
+  `https://console.stevehetzel.com/auth/callback`) and `GITHUB_CLIENT_ID`,
   `GITHUB_CLIENT_SECRET`, `AUTH_SECRET` and `OWNER_LOGIN` in Vercel (README, "Signing in").
 - Hand labels: about 15 PRs, `passed` 1 or 0 per judge in the `labels` table.
