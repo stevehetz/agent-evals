@@ -23,10 +23,10 @@ name: e2e
 on:
   deployment_status:
 
+# Each job asks for its own: `e2e` runs the deployed branch's code (a PR's, for a preview), so
+# it only reads; only `report` can write issues and comments.
 permissions:
   contents: read
-  issues: write
-  pull-requests: write
 
 concurrency:
   group: e2e-${{ github.event.deployment.id }}
@@ -45,6 +45,8 @@ jobs:
     if: github.event.deployment_status.state == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Pick the URL
         id: target
@@ -67,6 +69,8 @@ jobs:
           fi
       - if: steps.target.outputs.run == 'true'
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - if: steps.target.outputs.run == 'true'
         uses: actions/setup-node@v7
         with:
@@ -104,6 +108,10 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
     steps:
       - if: needs.e2e.result == 'failure'
         uses: actions/download-artifact@v6
