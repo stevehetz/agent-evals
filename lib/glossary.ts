@@ -1,0 +1,207 @@
+// The one place the app's terms are defined (#27): the `<Term>` tooltips and the /about page
+// both read it. One or two plain sentences each, for someone new to agent evals.
+
+export type Group = 'Basics' | 'Numbers' | 'Time to signal' | 'Escaped defects' | 'Evals';
+
+export interface Entry {
+    term: string;
+    group: Group;
+    definition: string;
+}
+
+export const GROUPS: Group[] = ['Basics', 'Numbers', 'Time to signal', 'Escaped defects', 'Evals'];
+
+export const GLOSSARY = {
+    project: {
+        term: 'Project',
+        group: 'Basics',
+        definition:
+            'A GitHub repo whose agents are Claude Code running in GitHub Actions. Every number in the app belongs to one project.'
+    },
+    agent: {
+        term: 'Agent',
+        group: 'Basics',
+        definition:
+            'One GitHub Actions workflow that runs Claude Code for a job, such as implement (build an issue), review, revise or repair (fix failed CI).'
+    },
+    run: {
+        term: 'Run',
+        group: 'Basics',
+        definition: 'One job of an agent’s workflow in which Claude Code ran: one attempt at its task.'
+    },
+    trace: {
+        term: 'Trace',
+        group: 'Basics',
+        definition:
+            'A run’s timeline: each step of the job as a bar from when it started to when it ended, so you can see where the time went.'
+    },
+    span: {
+        term: 'Span',
+        group: 'Basics',
+        definition:
+            'One timed piece of a trace: the whole job, one of its steps, or the Claude step itself.'
+    },
+    work_item: {
+        term: 'Work item',
+        group: 'Basics',
+        definition:
+            'One agent pull request followed from its issue being handed to the agent to its change running in production.'
+    },
+    outcome: {
+        term: 'Outcome',
+        group: 'Basics',
+        definition:
+            'How a run ended: success, error (it failed) or cancelled. For a work item: merged, closed, open, held for the owner or stuck.'
+    },
+    turns: {
+        term: 'Turns',
+        group: 'Basics',
+        definition:
+            'How many back-and-forths Claude had in a run: each turn is one model reply, usually with a tool call.'
+    },
+    success_rate: {
+        term: 'Success rate',
+        group: 'Numbers',
+        definition: 'The share of runs whose outcome was success.'
+    },
+    cost: {
+        term: 'Cost',
+        group: 'Numbers',
+        definition:
+            'The API-equivalent price Claude Code reports for each run: its tokens at Anthropic’s list prices. It is not what a Claude subscription is billed.'
+    },
+    median: {
+        term: 'Median',
+        group: 'Numbers',
+        definition: 'The middle value: half the items took less, half took more. A typical case.'
+    },
+    p90: {
+        term: 'p90',
+        group: 'Numbers',
+        definition:
+            'The 90th percentile: 9 in 10 items took less than this. It shows the slow tail the median hides.'
+    },
+    time_to_signal: {
+        term: 'Time to signal',
+        group: 'Time to signal',
+        definition:
+            'How long from handing an issue to an agent until something says whether the change worked: the issue’s agent label to E2E tests passing after the deploy.'
+    },
+    gap: {
+        term: 'Gap',
+        group: 'Time to signal',
+        definition: 'The time between two steps of a work item. Time to signal is split into gaps.'
+    },
+    gap_build: {
+        term: 'Agent builds',
+        group: 'Time to signal',
+        definition: 'From the issue’s agent label to the agent opening its pull request.'
+    },
+    gap_ci: {
+        term: 'CI',
+        group: 'Time to signal',
+        definition: 'From the pull request opening to the first result of its automated checks.'
+    },
+    gap_review: {
+        term: 'Review',
+        group: 'Time to signal',
+        definition:
+            'From the pull request opening to the review agent’s first verdict (ok or changes). It runs alongside CI.'
+    },
+    gap_merge: {
+        term: 'To merge',
+        group: 'Time to signal',
+        definition:
+            'From whichever of CI and the review answered last to the merge: revisions, repairs and waiting for the owner.'
+    },
+    gap_deploy: {
+        term: 'Deploy',
+        group: 'Time to signal',
+        definition: 'From the merge to the change being deployed.'
+    },
+    gap_e2e: {
+        term: 'E2E',
+        group: 'Time to signal',
+        definition:
+            'From the deploy to the end-to-end tests passing against it: the change works where users are.'
+    },
+    gap_total: {
+        term: 'Total',
+        group: 'Time to signal',
+        definition: 'The whole way, from the agent label to E2E passed.'
+    },
+    escape: {
+        term: 'Escaped defect',
+        group: 'Escaped defects',
+        definition:
+            'A merged agent PR that needed fixing within 7 days of its merge: a bug fix, repair or security PR changed its files, a PR reverted it, or its issue was reopened.'
+    },
+    escape_rate: {
+        term: 'Escape rate',
+        group: 'Escaped defects',
+        definition:
+            'Escaped PRs over the merged PRs that are decided, that is merged at least 7 days ago.'
+    },
+    escape_fix: {
+        term: 'Bug fix',
+        group: 'Escaped defects',
+        definition: 'An escape found by a later PR that closes a bug issue and changes the same files.'
+    },
+    escape_repair: {
+        term: 'Repair',
+        group: 'Escaped defects',
+        definition:
+            'An escape found by a repair agent’s PR that changes the same files after the merge.'
+    },
+    escape_security: {
+        term: 'Security fix',
+        group: 'Escaped defects',
+        definition: 'An escape found by a CodeQL security-fix PR that changes the same files.'
+    },
+    escape_revert: {
+        term: 'Revert',
+        group: 'Escaped defects',
+        definition: 'An escape found by a merged PR that undoes the agent’s PR.'
+    },
+    escape_reopened: {
+        term: 'Issue reopened',
+        group: 'Escaped defects',
+        definition: 'An escape found by the PR’s issue being reopened: it wasn’t really done.'
+    },
+    judge: {
+        term: 'Judge',
+        group: 'Evals',
+        definition:
+            'An LLM given a rubric that reads a finished agent PR with its issue and scores one question about it, such as whether it stayed in scope.'
+    },
+    score: {
+        term: 'Score',
+        group: 'Evals',
+        definition:
+            'A judge’s answer as a number from 0 (bad) to 1 (good); each judge has its own threshold for passing.'
+    },
+    pass_rate: {
+        term: 'Pass rate',
+        group: 'Evals',
+        definition: 'The share of judged PRs a judge passed, over those it could score.'
+    },
+    hand_label: {
+        term: 'Hand label',
+        group: 'Evals',
+        definition:
+            'The owner’s own pass or fail for a PR on one judge’s question, used to check the judge.'
+    },
+    agreement: {
+        term: 'Agreement',
+        group: 'Evals',
+        definition:
+            'How often a judge’s pass or fail matches the hand label. Stricter: the judge failed what the owner passed; looser: the other way round.'
+    }
+} satisfies Record<string, Entry>;
+
+export type TermKey = keyof typeof GLOSSARY;
+
+/** The entries of a group, in the order above. */
+export function entries(group: Group): [TermKey, Entry][] {
+    return (Object.entries(GLOSSARY) as [TermKey, Entry][]).filter(([, e]) => e.group === group);
+}

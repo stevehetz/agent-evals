@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { Outcome } from '@/components/outcome';
+import { Term } from '@/components/term';
 import { project as get_project, run_with_spans, type Span } from '@/lib/data';
 import { agent_color, duration, money, project_path, repo_url, when } from '@/lib/format';
 import { waterfall } from '@/lib/stats.mjs';
@@ -11,9 +12,14 @@ type Props = PageProps<'/p/[project]/runs/[id]'>;
 
 export default function RunPage({ params }: Props) {
     return (
-        <Suspense fallback={<p className="empty">Loading the run…</p>}>
-            <Run params={params} />
-        </Suspense>
+        <>
+            <p className="page-note">
+                What one agent run cost, how it ended and where its time went.
+            </p>
+            <Suspense fallback={<p className="empty">Loading the run…</p>}>
+                <Run params={params} />
+            </Suspense>
+        </>
     );
 }
 
@@ -51,11 +57,11 @@ async function Run({ params }: { params: Props['params'] }) {
 
             <section className="card">
                 <dl className="facts">
-                    <Fact label="Outcome">
+                    <Fact label={<Term id="outcome" />}>
                         <Outcome value={run.outcome} />
                     </Fact>
-                    <Fact label="Cost">{money(run.cost_usd)}</Fact>
-                    <Fact label="Turns">{run.num_turns ?? '–'}</Fact>
+                    <Fact label={<Term id="cost" />}>{money(run.cost_usd)}</Fact>
+                    <Fact label={<Term id="turns" />}>{run.num_turns ?? '–'}</Fact>
                     <Fact label="Duration">{duration(run.duration_ms)}</Fact>
                     <Fact label="Model">{run.model || '–'}</Fact>
                     <Fact label="Pull request">
@@ -68,7 +74,9 @@ async function Run({ params }: { params: Props['params'] }) {
             </section>
 
             <section className="card">
-                <h2>Trace</h2>
+                <h2>
+                    <Term id="trace" />
+                </h2>
                 {w.rows.length === 0 ? (
                     <p className="empty">No spans recorded for this run.</p>
                 ) : (
@@ -115,14 +123,15 @@ async function Run({ params }: { params: Props['params'] }) {
                     </div>
                 )}
                 <p className="sub" style={{ marginTop: 12, marginBottom: 0 }}>
-                    Steps run one after another; the purple bar is Claude.
+                    Each bar is a <Term id="span">span</Term>; steps run one after another, and
+                    the purple bar is Claude.
                 </p>
             </section>
         </>
     );
 }
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+function Fact({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
     return (
         <div>
             <dt>{label}</dt>

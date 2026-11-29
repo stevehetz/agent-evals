@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
+import { Term } from '@/components/term';
 import { eval_results, project as get_project, labels, work_items } from '@/lib/data';
 import { eval_summary } from '@/lib/eval-stats.mjs';
 import { day_label, money, percent, project_path, repo_url } from '@/lib/format';
@@ -10,9 +11,15 @@ type Props = PageProps<'/p/[project]/evals'>;
 
 export default function EvalsPage({ params }: Props) {
     return (
-        <Suspense fallback={<p className="empty">Loading the judges’ results…</p>}>
-            <Evals params={params} />
-        </Suspense>
+        <>
+            <p className="page-note">
+                Whether the agents&apos; PRs stay in scope, finish their issue and are good code,
+                by LLM judges that are themselves checked against hand labels.
+            </p>
+            <Suspense fallback={<p className="empty">Loading the judges’ results…</p>}>
+                <Evals params={params} />
+            </Suspense>
+        </>
     );
 }
 
@@ -40,8 +47,9 @@ async function Evals({ params }: { params: Props['params'] }) {
     return (
         <>
             <p className="sub-inline">
-                Three LLM judges ({JUDGE_MODEL}) read each finished agent PR with its issue and
-                score it. Hand labels check the judges themselves. {s.prs} PRs judged,{' '}
+                Three LLM <Term id="judge">judges</Term> ({JUDGE_MODEL}) read each finished agent
+                PR with its issue and score it. <Term id="hand_label">Hand labels</Term> check the
+                judges themselves. {s.prs} PRs judged,{' '}
                 {money(s.cost_usd)} so far. <a href={project_path(p.project, '/runs')}>Runs</a>{' '}
                 have the agents’ own cost.
             </p>
@@ -60,7 +68,8 @@ async function Evals({ params }: { params: Props['params'] }) {
                                 </div>
                                 <div className="tile-value num">{percent(j.pass_rate)}</div>
                                 <div className="tile-note">
-                                    {j.passed} of {j.decided} passed · mean score{' '}
+                                    <Term id="pass_rate">{`${j.passed} of ${j.decided} passed`}</Term>{' '}
+                                    · mean <Term id="score">score</Term>{' '}
                                     {j.mean_score === null ? '–' : j.mean_score.toFixed(2)}
                                     {j.no_score ? ` · ${j.no_score} not scored` : ''}
                                 </div>
@@ -69,7 +78,9 @@ async function Evals({ params }: { params: Props['params'] }) {
                     </div>
 
                     <section className="card">
-                        <h2>Agreement with hand labels</h2>
+                        <h2>
+                            <Term id="agreement" /> with hand labels
+                        </h2>
                         <p className="card-note">
                             How often each judge’s pass or fail matches the owner’s own, over PRs
                             labelled by hand. A judge that rarely agrees isn’t worth reading.
@@ -115,7 +126,9 @@ async function Evals({ params }: { params: Props['params'] }) {
                     </section>
 
                     <section className="card">
-                        <h2>Pass rate by week</h2>
+                        <h2>
+                            <Term id="pass_rate" /> by week
+                        </h2>
                         <p className="card-note">
                             By the week the PR merged (or opened, if it was closed), UTC. Each
                             cell is the pass rate and how many PRs it’s over.

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { BarChart, type Series } from '@/components/bar-chart';
+import { Term } from '@/components/term';
 import { all_runs, project as get_project } from '@/lib/data';
 import {
     agent_color,
@@ -25,9 +26,14 @@ type Props = PageProps<'/p/[project]'>;
 
 export default function ProjectPage({ params, searchParams }: Props) {
     return (
-        <Suspense fallback={<p className="empty">Loading runs…</p>}>
-            <Overview params={params} searchParams={searchParams} />
-        </Suspense>
+        <>
+            <p className="page-note">
+                How much the agents run, what they cost and how often they succeed.
+            </p>
+            <Suspense fallback={<p className="empty">Loading runs…</p>}>
+                <Overview params={params} searchParams={searchParams} />
+            </Suspense>
+        </>
     );
 }
 
@@ -69,10 +75,20 @@ async function Overview({ params, searchParams }: Props) {
             </div>
 
             <div className="tiles">
-                <Tile label="Agent runs" value={o.totals.runs.toLocaleString('en-US')} />
-                <Tile label="Cost" value={money(o.totals.cost, 0)} />
-                <Tile label="Success rate" value={percent(o.totals.success_rate)} />
-                <Tile label="Median run" value={duration(o.totals.median_duration_ms)} />
+                <Tile
+                    label={<Term id="run">Agent runs</Term>}
+                    value={o.totals.runs.toLocaleString('en-US')}
+                />
+                <Tile label={<Term id="cost" />} value={money(o.totals.cost, 0)} />
+                <Tile label={<Term id="success_rate" />} value={percent(o.totals.success_rate)} />
+                <Tile
+                    label={
+                        <>
+                            <Term id="median">Median</Term> run
+                        </>
+                    }
+                    value={duration(o.totals.median_duration_ms)}
+                />
             </div>
 
             {o.totals.runs === 0 ? (
@@ -103,12 +119,16 @@ async function Overview({ params, searchParams }: Props) {
                             <table>
                                 <thead>
                                     <tr>
-                                        <th>Agent</th>
+                                        <th>
+                                            <Term id="agent" />
+                                        </th>
                                         <th className="r">Runs</th>
                                         <th className="r">Success</th>
                                         <th className="r">Cost</th>
                                         <th className="r">Avg cost</th>
-                                        <th className="r">Median turns</th>
+                                        <th className="r">
+                                            Median <Term id="turns">turns</Term>
+                                        </th>
                                         <th className="r">Median run</th>
                                     </tr>
                                 </thead>
@@ -142,7 +162,7 @@ async function Overview({ params, searchParams }: Props) {
     );
 }
 
-function Tile({ label, value }: { label: string; value: string }) {
+function Tile({ label, value }: { label: React.ReactNode; value: string }) {
     return (
         <div className="tile">
             <div className="tile-label">{label}</div>
