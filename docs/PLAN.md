@@ -55,17 +55,22 @@ passed), `escaped_by`, `escape_kind` (`fix`, `repair`, `security`, `revert`, `re
 per day or week of the merge, and each escape with the PR that fixed it and the shared files.
 The file overlap is a heuristic, so the evidence is shown for a person to judge.
 
-## LLM as a judge (first judges)
+## LLM as a judge (#5, built)
 
-Run over merged and closed agent PRs (issue body + "Done when" + diff + review threads):
+Run over merged and closed agent PRs (issue body + the owner's comments + "Done when" + the
+PR's description and diff; not the review's threads, so the judges stay independent of the
+reviewer they measure), on Claude Haiku 5.5 with structured outputs, about $0.007 a PR:
 
-- **Scope:** did the PR stay inside its issue?
-- **Done when met:** each checklist item met, partly met or not, with a quote from the diff.
-- **Code quality:** tests added for new pure logic, conventions of `AGENTS.md`.
+- **Scope:** did the PR stay inside its issue? (in scope, minor extras, out of scope)
+- **Done when met:** each checklist item met, partly, not met or can't tell, with a quote from
+  the diff.
+- **Code quality:** rated 1–5 by the repo's `AGENTS.md` and a careful review: tests for new
+  pure logic, conventions, obvious bugs.
 
 Each judge is versioned in `judges`; results keep the judge version and model, so a changed
-rubric doesn't mix with older scores. A small hand-labelled set checks the judge itself
-(agreement with the owner's labels).
+rubric doesn't mix with older scores. A small hand-labelled set (`labels`, filled in by the
+owner in InvokeDB's grid) checks the judges themselves: agreement, and whether a judge errs
+stricter or looser. Rules in `lib/judges.mjs`; the page is `/p/<project>/evals`.
 
 ## The app (Next.js)
 
@@ -83,4 +88,6 @@ rubric doesn't mix with older scores. A small hand-labelled set checks the judge
   (gitignored), never committed or pasted into chat.
 - The account's plan caps: traces are many rows and calls; mark the account internal in
   InvokeDB's admin area (no counted caps) or put it on Pro.
-- An Anthropic API key for the judges (`.env.local`).
+- An Anthropic API key for the judges (`.env.local` and the repo secrets; done 2026-11-29, the
+  Console workspace `agent-evals` capped at $5 a month).
+- Hand labels: about 15 PRs, `passed` 1 or 0 per judge in the `labels` table.

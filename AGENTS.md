@@ -14,7 +14,7 @@ dashboard. The data lives in **InvokeDB** (https://invokedb.com, the owner's own
 the CI/deploy/E2E workflows for time to signal). The first is `invokedb`, InvokeDB's own agent
 pipeline. Every row of `runs`, `work_items`, `eval_cases` and `eval_results` carries its
 `project`; spans join through `run_id`. Status: tables (#1), collector (#2), app (#3),
-projects (#11), time to signal (#4) and escaped defects (#15) are built.
+projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#5) are built.
 
 - **Add a project:** `node scripts/projects.mjs add <slug> --repo owner/name --workflows a,b`
   (plus `--agent-pr-label`, `--ci`, `--deploy`, `--e2e` if the repo has them), then
@@ -33,19 +33,45 @@ projects (#11), time to signal (#4) and escaped defects (#15) are built.
   `escaped_by`, `escape_kind`, `escape_files`, the earliest escape) or 0, and never changes.
   Limits: the file overlap is a heuristic (an unrelated bug in a busy file counts, a fix in
   another file doesn't), and it only sees what the repo records (labels, branch names, titles).
+- **LLM judges** (#5, `lib/judges.mjs`, the one place for the rubrics): three judges score each
+  finished (merged or closed) agent PR: **scope** (stayed inside its issue: in scope 1, minor
+  extras 0.5, out of scope 0, fails only on out of scope), **done_when** (each "Done when" item
+  met, partly, not met or can't tell from a diff; the score is over the decidable items, and it
+  passes only when all of them are met) and **quality** (rated 1–5 by the repo's `AGENTS.md` at
+  the PR's base and a careful review; passes at 3). A judge reads the issue, the repo owner's
+  comments on it, the PR's description and its diff (lockfiles, binary files and anything past
+  `DIFF_BUDGET` are listed by name, never silently cut); never the Claude review's comments,
+  so it's independent of the pipeline it measures. Owner's decision: **Claude Haiku 5.5**
+  (`JUDGE_MODEL`) on the Claude API with `ANTHROPIC_API_KEY` (an Anthropic Console workspace
+  `agent-evals` capped at $5 a month), structured outputs, about $0.007 a PR for all three.
+  `npm run judge` (`scripts/judge.mjs`: `--project`, `--pr`, `--limit`, `--dry-run`) judges
+  what's pending; the hourly Collect workflow runs it with `--limit 20`. A result's id carries
+  the judge's version (`project:pr:<n>:<judge>:v<version>`): **change a rubric or its scoring
+  → bump its `version`**, and every PR is judged again at the new version while the page shows
+  only the current one. A PR the judge can't judge (no issue, no checklist) or one the model
+  declined gets a row with no score, so it isn't asked again. `lib/anthropic.mjs` is the only
+  place the SDK is used; tests never call the model. **InvokeDB refuses a string cell over
+  2,000 characters**: `fit_details` shortens a judge's quotes (and only then drops list
+  entries, counted in `omitted`) so `details` fits, and `reasoning` is clipped.
+- **Hand labels** (`labels` table): `npm run judge -- --sample-labels N` adds N finished PRs
+  spread over time, one row per judge with `passed` empty; the owner fills in 1 or 0 (and a
+  `note`) in InvokeDB's grid. `lib/eval-stats.mjs` turns them into each judge's agreement
+  (and whether it errs stricter or looser) on the Evals page.
 
 ## Code
 
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
-  and `durations.mjs` are pure (a
+  `durations.mjs`, `judges.mjs` and `eval-stats.mjs` are pure (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
   trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
   and the slowest items; a merged PR and what followed it → its escape, and work items → the
   escape rate; a `projects` row → checked settings; milliseconds → '1 h 5 min' or
-  '1.5h', re-exported by `format.ts`) and have unit tests in
-  `test/` (`npm test`, `node:test`); new pure logic gets tests too. `github.mjs` and
-  `invokedb.mjs` are thin clients, `collect.mjs` the orchestration.
+  '1.5h', re-exported by `format.ts`; a PR → a judge's prompt, its answer → a score; results
+  and labels → the Evals page) and have unit tests in
+  `test/` (`npm test`, `node:test`); new pure logic gets tests too. `github.mjs`,
+  `invokedb.mjs` and `anthropic.mjs` are thin clients, `collect.mjs` and `scripts/judge.mjs`
+  the orchestration.
 - **The app** is Next.js 16 (App Router, TypeScript) with **Cache Components** on: read
   `node_modules/next/dist/docs/` before changing how pages fetch (the block below). Every page
   reads InvokeDB at request time: an async component inside `<Suspense>` that first awaits
@@ -56,7 +82,9 @@ projects (#11), time to signal (#4) and escaped defects (#15) are built.
 - Routes: `/` lists the projects; `/p/<project>` (overview), `/p/<project>/runs`,
   `/p/<project>/runs/<run_id>`, `/p/<project>/signal` (time to signal; CI and the review run
   side by side from the PR's opening, so both are timed from it and the merge from the later;
-  below it the escape rate per day or week of the merge, and the escapes with their evidence). Every read in `lib/data.ts` filters on the project, and a run
+  below it the escape rate per day or week of the merge, and the escapes with their evidence),
+  `/p/<project>/evals` (#5: each judge's pass rate, its agreement with the hand labels, pass
+  rates by week of the merge, the failed judgments with their reasoning). Every read in `lib/data.ts` filters on the project, and a run
   of another project reads as not found. `next.config.ts` redirects the pre-#11 `/runs` URLs to
   InvokeDB's.
 - Look: colours are tokens in `app/globals.css` (light, and dark from the device or
@@ -156,7 +184,8 @@ The workflows in `.github/workflows/` other than `ci.yml` and `collect.yml` are 
 
 - The repo is **public**: never commit keys, tokens or `.env*` files.
 - Read GitHub data with `gh` (public repo, the owner's login); no tokens in code.
-- An `ANTHROPIC_API_KEY` for the judges goes in `.env.local` too, when the judges are built.
+- `ANTHROPIC_API_KEY` (the judges, #5) is in `.env.local` and the repo secrets: a key of the
+  Anthropic Console workspace `agent-evals`, capped at $5 a month. Server-side and scripts only.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
