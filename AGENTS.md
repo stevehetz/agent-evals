@@ -9,8 +9,9 @@ agent-console (called agent-evals until 2026-11-29; the GitHub URLs redirect): t
 the agents that run on [agent-pipeline](https://github.com/stevehetzl/agent-pipeline): the
 work on every board (Work), and agent evaluation, tracing, LLM-as-a-judge, time to signal and
 an observability dashboard. Its own project slug is `agent-console` (`/p/agent-evals/*`
-redirects). Names that stay `agent-evals` belong to other services: the Vercel project and its
-domain, the read-only key `agent-evals-vercel`, and the Anthropic Console workspace. The data lives in **InvokeDB** (https://invokedb.com, the owner's own product, repo
+redirects). Names that stay `agent-evals` belong to other services: the old
+`agent-evals-app.vercel.app` domain (still attached), the read-only key `agent-evals-vercel`,
+and the Anthropic Console workspace. The data lives in **InvokeDB** (https://invokedb.com, the owner's own product, repo
 `stevehetzl/invokedb`, checked out at `~/dev/invokedb`) in the owner's personal account.
 
 **Projects** (#11): each project is a GitHub repo whose agents are Claude Code in GitHub Actions
@@ -122,8 +123,11 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `page-note` line saying what it answers.
 - CI (`.github/workflows/ci.yml`): lint, typecheck (`next typegen && tsc`), tests and build on
   every PR and push to `main`.
-- **Hosting: Vercel**, live at https://agent-evals-app.vercel.app (`agent-evals.vercel.app` is
-  someone else's). The project `agent-evals` is on the owner's **personal Hobby account**, team
+- **Hosting: Vercel**, live at **https://console.stevehetzel.com** (since 2026-11-29: a CNAME
+  `console` in the owner's Cloudflare zone `stevehetzel.com`, **DNS only**, not proxied, so
+  Vercel can issue its certificate); `https://agent-evals-app.vercel.app` stays attached and
+  works too (`agent-evals.vercel.app` is someone else's). Use the new address for anything
+  new (links, OAuth callbacks). The project `agent-console` is on the owner's **personal Hobby account**, team
   slug `steve-cfd0` (sign in with **Continue with GitHub**; signing in by email lands on a
   different account, Dirty Devices LLC). Vercel's GitHub integration deploys `main` to
   production and every PR to a preview (its own URL, behind Vercel's login). Env vars in the
