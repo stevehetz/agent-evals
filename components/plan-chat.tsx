@@ -1,0 +1,247 @@
+'use client';
+
+// The Plan with Claude chat (#44). Talks to the bridge on the owner's Mac mini straight from the
+// browser (bridge/README.md): GET /health to see whether it's reachable, POST /plan for each
+// turn, streamed as server-sent events. Draft issues come back as cards; filing them is #45.
+import { useEffect, useRef, useState } from 'react';
+import { plan_repos, sse_parser, visible_text } from '@/lib/plan-stream.mjs';
+
+interface Draft {
+    repo: string | null;
+    title: string;
+    labels: string[];
+    body: string;
+}
+
+interface Turn {
+    role: 'you' | 'claude';
+    text: string;
+    tools: string[];
+    drafts: Draft[];
+    error?: string;
+    done: boolean;
+}
+
+type Status = 'checking' | 'online' | 'offline';
+
+export function PlanChat({ bridge }: { bridge: string }) {
+    const [status, setStatus] = useState<Status>('checking');
+    // The repos come from the bridge: the ones it has a checkout of
+    const [repos, setRepos] = useState<string[]>([]);
+    const [repo, setRepo] = useState('');
+    const [prompt, setPrompt] = useState('');
+    const [turns, setTurns] = useState<Turn[]>([]);
+    const [sessionId, setSessionId] = useState<string | null>(null);
+    const [running, setRunning] = useState(false);
+    const abort = useRef<AbortController | null>(null);
+
+    useEffect(() => {
+        const c = new AbortController();
+        const timer = setTimeout(() => c.abort(), 3000);
+        fetch(`${bridge}/health`, { signal: c.signal })
+            .then(async r => {
+                const health = r.ok ? await r.json() : null;
+                const list = plan_repos((health?.repos || []).map((x: string) => ({ repo: x })));
+                if (!list.length) return setStatus('offline');
+                setRepos(list);
+                setRepo(list[0]);
+                setStatus('online');
+            })
+            .catch(() => setStatus('offline'))
+            .finally(() => clearTimeout(timer));
+        return () => c.abort();
+    }, [bridge]);
+
+    // Changes the last turn (Claude's reply in progress)
+    const update = (fn: (t: Turn) => Turn) =>
+        setTurns(all => [...all.slice(0, -1), fn(all[all.length - 1])]);
+
+    async function send() {
+        const text = prompt.trim();
+        if (!text || running) return;
+        setPrompt('');
+        setRunning(true);
+        setTurns(all => [
+            ...all,
+            { role: 'you', text, tools: [], drafts: [], done: true },
+            { role: 'claude', text: '', tools: [], drafts: [], done: false }
+        ]);
+        const c = new AbortController();
+        abort.current = c;
+        try {
+            const res = await fetch(`${bridge}/plan`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ repo, prompt: text, session_id: sessionId }),
+                signal: c.signal
+            });
+            if (!res.ok || !res.body) {
+                const why = await res.json().catch(() => ({}));
+                throw new Error(why.error || `the bridge answered ${res.status}`);
+            }
+            const parser = sse_parser();
+            const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+            for (;;) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                for (const e of parser.feed(value)) {
+                    if (e.type === 'session') setSessionId(e.session_id);
+                    else if (e.type === 'text') update(t => ({ ...t, text: t.text + e.delta }));
+                    else if (e.type === 'tool') update(t => ({ ...t, tools: [...t.tools, `${e.name} ${e.detail}`.trim()] }));
+                    else if (e.type === 'denied') update(t => ({ ...t, tools: [...t.tools, `${e.name}: not allowed`] }));
+                    else if (e.type === 'drafts') update(t => ({ ...t, drafts: e.drafts }));
+                    else if (e.type === 'result') {
+                        if (e.session_id) setSessionId(e.session_id);
+                        update(t => ({ ...t, text: e.text || t.text, error: e.is_error ? 'Claude stopped with an error' : t.error }));
+                    } else if (e.type === 'error') update(t => ({ ...t, error: e.message }));
+                }
+            }
+        } catch (err) {
+            const message = c.signal.aborted ? 'Stopped.' : err instanceof Error ? err.message : String(err);
+            update(t => ({ ...t, error: message }));
+        } finally {
+            update(t => ({ ...t, done: true }));
+            setRunning(false);
+            abort.current = null;
+        }
+    }
+
+    function reset() {
+        abort.current?.abort();
+        setTurns([]);
+        setSessionId(null);
+    }
+
+    if (status === 'checking') return <p className="empty">Looking for the bridge…</p>;
+    if (status === 'offline') {
+        return (
+            <div className="card">
+                <p>
+                    <strong>The bridge isn’t reachable from this device.</strong> Connect it to Tailscale
+                    (the bridge runs on the Mac mini), then reload.
+                </p>
+                <p className="muted">Looking at {bridge}</p>
+            </div>
+        );
+    }
+
+    return (
+        <div className="plan">
+            <div className="controls">
+                <select
+                    value={repo}
+                    onChange={e => {
+                        setRepo(e.target.value);
+                        reset();
+                    }}
+                    aria-label="Repo"
+                    disabled={running}
+                >
+                    {repos.map(r => (
+                        <option key={r} value={r}>
+                            {r}
+                        </option>
+                    ))}
+                </select>
+                <button type="button" onClick={reset} disabled={!turns.length}>
+                    New conversation
+                </button>
+            </div>
+
+            <ol className="plan-turns">
+                {turns.map((t, i) => (
+                    <li key={i} className={`plan-turn ${t.role}`}>
+                        <div className="plan-who">{t.role === 'you' ? 'You' : 'Claude'}</div>
+                        {t.tools.length > 0 && (
+                            <details className="plan-tools">
+                                <summary>
+                                    {t.tools.length} step{t.tools.length === 1 ? '' : 's'}
+                                    {!t.done ? '…' : ''}
+                                </summary>
+                                <ul>
+                                    {t.tools.map((x, j) => (
+                                        <li key={j}>{x}</li>
+                                    ))}
+                                </ul>
+                            </details>
+                        )}
+                        <div className="plan-text">
+                            {visible_text(t.text) || (t.done ? '' : 'Thinking…')}
+                        </div>
+                        {t.error && <p className="plan-error">{t.error}</p>}
+                        {t.drafts.length > 0 && (
+                            <div className="plan-drafts">
+                                {t.drafts.map((d, j) => (
+                                    <DraftCard key={j} draft={d} repo={repo} />
+                                ))}
+                            </div>
+                        )}
+                    </li>
+                ))}
+            </ol>
+
+            <form
+                className="plan-input"
+                onSubmit={e => {
+                    e.preventDefault();
+                    send();
+                }}
+            >
+                <textarea
+                    value={prompt}
+                    onChange={e => setPrompt(e.target.value)}
+                    onKeyDown={e => {
+                        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send();
+                    }}
+                    placeholder={turns.length ? 'Answer, or ask for changes' : `What should we plan in ${repo}?`}
+                    rows={3}
+                    maxLength={8000}
+                    disabled={running}
+                    aria-label="Message"
+                />
+                {running ? (
+                    <button type="button" onClick={() => abort.current?.abort()}>
+                        Stop
+                    </button>
+                ) : (
+                    <button type="submit" disabled={!prompt.trim()}>
+                        Send
+                    </button>
+                )}
+            </form>
+        </div>
+    );
+}
+
+/** One draft issue, editable in place. Creating it on GitHub comes with #45. */
+function DraftCard({ draft, repo }: { draft: Draft; repo: string }) {
+    const [editing, setEditing] = useState(false);
+    const [title, setTitle] = useState(draft.title);
+    const [body, setBody] = useState(draft.body);
+    return (
+        <article className="card draft">
+            <div className="draft-head">
+                <span className="muted num">{draft.repo || repo}</span>
+                {draft.labels.map(l => (
+                    <span key={l} className="label">
+                        {l}
+                    </span>
+                ))}
+                <button type="button" className="link-button" onClick={() => setEditing(!editing)}>
+                    {editing ? 'Done' : 'Edit'}
+                </button>
+            </div>
+            {editing ? (
+                <>
+                    <input className="draft-title-input" value={title} onChange={e => setTitle(e.target.value)} aria-label="Title" />
+                    <textarea className="draft-body-input" value={body} onChange={e => setBody(e.target.value)} rows={14} aria-label="Body" />
+                </>
+            ) : (
+                <>
+                    <h3 className="draft-title">{title}</h3>
+                    <pre className="draft-body">{body}</pre>
+                </>
+            )}
+        </article>
+    );
+}
