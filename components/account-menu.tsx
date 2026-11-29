@@ -1,7 +1,8 @@
 'use client';
 
 // The signed-in owner's menu in the header (#71): the login as a button that opens a small menu
-// holding Sign out. Closes on Escape, on a click outside it and after choosing.
+// holding Admin (#79) and Sign out. Closes on Escape, on a click outside it and after choosing.
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
 export function AccountMenu({ login }: { login: string }) {
@@ -45,8 +46,17 @@ export function AccountMenu({ login }: { login: string }) {
             </button>
             {open && (
                 <div className="account-list" id="account-menu-list" role="menu">
+                    <Link
+                        href="/admin"
+                        role="menuitem"
+                        className="account-item"
+                        onClick={() => setOpen(false)}
+                        autoFocus
+                    >
+                        Admin
+                    </Link>
                     <form method="post" action="/auth/logout" onSubmit={() => setOpen(false)}>
-                        <button type="submit" role="menuitem" className="account-item" autoFocus>
+                        <button type="submit" role="menuitem" className="account-item">
                             Sign out
                         </button>
                     </form>
