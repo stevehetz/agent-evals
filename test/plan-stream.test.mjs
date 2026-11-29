@@ -15,7 +15,7 @@ test('sse_parser returns whole events across chunk boundaries', () => {
     ]);
 });
 
-test('plan_repos: distinct board repos, the console first', () => {
+test('plan_repos: the repos the bridge has, distinct, the console first', () => {
     const rows = [
         { repo: 'stevehetzl/invokedb' },
         { repo: 'stevehetzl/agent-console' },

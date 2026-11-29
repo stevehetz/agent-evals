@@ -52,9 +52,12 @@ export function PlanChat({ bridge }: { bridge: string }) {
         return () => c.abort();
     }, [bridge]);
 
-    // Changes the last turn (Claude's reply in progress)
+    // Changes the last turn, Claude's reply; a no-op when there's none (after New conversation)
     const update = (fn: (t: Turn) => Turn) =>
-        setTurns(all => [...all.slice(0, -1), fn(all[all.length - 1])]);
+        setTurns(all => {
+            const last = all[all.length - 1];
+            return last?.role === 'claude' ? [...all.slice(0, -1), fn(last)] : all;
+        });
 
     async function send() {
         const text = prompt.trim();
@@ -83,8 +86,10 @@ export function PlanChat({ bridge }: { bridge: string }) {
             const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
             for (;;) {
                 const { value, done } = await reader.read();
-                if (done) break;
+                if (done || c.signal.aborted) break;
                 for (const e of parser.feed(value)) {
+                    // Nothing from a turn that was stopped or reset
+                    if (c.signal.aborted) break;
                     if (e.type === 'session') setSessionId(e.session_id);
                     else if (e.type === 'text') update(t => ({ ...t, text: t.text + e.delta }));
                     else if (e.type === 'tool') update(t => ({ ...t, tools: [...t.tools, `${e.name} ${e.detail}`.trim()] }));
@@ -143,7 +148,7 @@ export function PlanChat({ bridge }: { bridge: string }) {
                         </option>
                     ))}
                 </select>
-                <button type="button" onClick={reset} disabled={!turns.length}>
+                <button type="button" onClick={reset} disabled={!turns.length || running}>
                     New conversation
                 </button>
             </div>
