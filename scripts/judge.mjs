@@ -152,17 +152,37 @@ async function judge_pr(client, project, { item, judges }) {
             );
             continue;
         }
+        // An API error (network, rate limit, key) costs nothing and is retried next run. Any
+        // answer that came back was paid for, so it's saved even when it can't be used (a
+        // refusal, a cut-off or broken answer, one that breaks the rules): a PR whose answer
+        // keeps failing must not be asked again every hour (judged again at the next version).
+        let res;
         try {
-            const res = await ask_json(client, {
+            res = await ask_json(client, {
                 model: JUDGE_MODEL,
                 system,
                 user,
                 schema: judge.schema
             });
+        } catch (e) {
+            console.error(`  #${item.pr} ${judge.judge}: ${e.message}`);
+            out.failed++;
+            continue;
+        }
+        {
             const cost = cost_usd(JUDGE_MODEL, res.usage);
-            const judged = res.refused
-                ? { reasoning: `The model declined to judge it (${res.category ?? 'no category'}).` }
-                : read_answer(judge, res.answer, subject);
+            let judged;
+            if (res.refused) {
+                judged = { reasoning: `The model declined to judge it (${res.category ?? 'no category'}).` };
+            } else if (res.unusable) {
+                judged = { reasoning: `The judge's answer couldn't be used: ${res.unusable}.` };
+            } else {
+                try {
+                    judged = read_answer(judge, res.answer, subject);
+                } catch (e) {
+                    judged = { reasoning: `The judge's answer couldn't be used: ${e.message}.` };
+                }
+            }
             out.rows.push(
                 result_row({
                     project: project.project,
@@ -175,10 +195,10 @@ async function judge_pr(client, project, { item, judges }) {
                 })
             );
             const verdict = judged.passed === null || judged.passed === undefined ? 'no score' : judged.passed ? 'pass' : 'fail';
-            console.log(`  #${item.pr} ${judge.judge}: ${verdict} (${judged.score ?? '–'}), $${cost}`);
-        } catch (e) {
-            console.error(`  #${item.pr} ${judge.judge}: ${e.message}`);
-            out.failed++;
+            console.log(
+                `  #${item.pr} ${judge.judge}: ${verdict} (${judged.score ?? '–'}), $${cost}` +
+                    (verdict === 'no score' ? ` (${judged.reasoning})` : '')
+            );
         }
     }
     if (!dry_run && out.rows.length) {

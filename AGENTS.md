@@ -48,8 +48,10 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   what's pending; the hourly Collect workflow runs it with `--limit 20`. A result's id carries
   the judge's version (`project:pr:<n>:<judge>:v<version>`): **change a rubric or its scoring
   → bump its `version`**, and every PR is judged again at the new version while the page shows
-  only the current one. A PR the judge can't judge (no issue, no checklist) or one the model
-  declined gets a row with no score, so it isn't asked again. `lib/anthropic.mjs` is the only
+  only the current one. A PR the judge can't judge (no issue, no checklist), one the model
+  declined, and any answer that came back unusable (cut off, not JSON, breaking the rules) get
+  a row with no score (and the call's cost), so a PR is never paid for twice at one version;
+  only API and GitHub errors, which cost nothing, are retried next run. `lib/anthropic.mjs` is the only
   place the SDK is used; tests never call the model. **InvokeDB refuses a string cell over
   2,000 characters**: `fit_details` shortens a judge's quotes (and only then drops list
   entries, counted in `omitted`) so `details` fits, and `reasoning` is clipped.
