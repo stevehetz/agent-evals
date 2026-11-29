@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
     board_item_row,
+    board_url,
     can_replace,
     column_of,
     diff_rows,
     linked_pr,
     needs_owner_pr_row,
     needs_you,
+    relative_time,
     work_view
 } from '../lib/boards.mjs';
 
@@ -294,4 +296,26 @@ test('can_replace: a read with no board items never wipes stored ones', () => {
     assert.equal(can_replace(stored, [row({ item_id: 'b' })]), true);
     assert.equal(can_replace([], only_prs), true);
     assert.equal(can_replace(only_prs, []), true);
+});
+
+test('relative_time: just now, minutes, hours, yesterday, then the date', () => {
+    assert.equal(relative_time('2026-11-29T11:59:30Z', NOW), 'just now');
+    assert.equal(relative_time('2026-11-29T13:00:00Z', NOW), 'just now');
+    assert.equal(relative_time('2026-11-29T11:55:00Z', NOW), '5 min ago');
+    assert.equal(relative_time('2026-11-29T10:00:00Z', NOW), '2 h ago');
+    assert.equal(relative_time('2026-11-28T13:00:00Z', NOW), '23 h ago');
+    assert.equal(relative_time('2026-11-28T11:00:00Z', NOW), 'yesterday');
+    assert.equal(relative_time('2026-11-28 01:05:00 AM', NOW), 'yesterday');
+    assert.equal(relative_time(Date.parse('2026-11-24T08:00:00Z'), NOW), 'Nov 24');
+    assert.equal(relative_time('2025-12-30T08:00:00Z', NOW), 'Dec 30, 2025');
+    assert.equal(relative_time(null, NOW), '–');
+    assert.equal(relative_time('not a date', NOW), '–');
+});
+
+test('board_url: the owner of its repos and the board number', () => {
+    assert.equal(
+        board_url({ board: 2, repos: ['stevehetzl/agent-console'] }),
+        'https://github.com/users/stevehetzl/projects/2'
+    );
+    assert.equal(board_url({ board: 2, repos: [] }), null);
 });
