@@ -158,7 +158,15 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   any, and the browser remembers only which is open (`agent-conversation`), so a reload keeps
   it. A message sent while Claude works is queued (pending, removable) and goes as the next
   turn, all queued at once (`take_queued`); the box grows from 2 lines to 10
-  (`composer_height`); both in `lib/agent-chat.mjs`. It's not part of the Next.js app or Vercel; pm2
+  (`composer_height`); both in `lib/agent-chat.mjs`. The CLI feel (#84), also there: Esc
+  stops a turn; ↑ / ↓ in an empty box recall earlier messages (`history_entries`,
+  `history_step`: this conversation's, then the ones this browser kept in `agent-history`,
+  `remember`); a reply's text and steps keep their streamed order (`parts`, `turn_parts`; a
+  stored turn shows its steps, then its text, since the bridge keeps them apart); `/new`,
+  `/resume` and `/clear` (`SLASH_COMMANDS`, `slash_menu`, `parse_slash`; `/clear` empties the
+  view, the conversation goes on). Replies are Markdown: `lib/markdown.mjs` reads them into
+  plain data that `components/markdown.tsx` renders as React elements, never as HTML, with
+  only http(s) and mailto links. It's not part of the Next.js app or Vercel; pm2
   runs it as `console-bridge`. **`bridge/` is a held path**: it decides what runs on the Mac.
   Never loosen its tool lists or checks without the owner.
 
@@ -167,7 +175,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
   `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs`,
-  `agent-chat.mjs`, `admin-health.mjs`, `status.mjs` and `auth.mjs` are pure (a
+  `agent-chat.mjs`, `markdown.mjs`, `admin-health.mjs`, `status.mjs` and `auth.mjs` are pure (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
   trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
   and the slowest items; a merged PR and what followed it → its escape, and work items → the
