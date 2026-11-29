@@ -49,6 +49,9 @@ browser (on the tailnet) ──HTTPS──▶ tailscale serve :8443 ──▶ 12
 4. From a device on the tailnet: `curl https://<mac-mini>.<tailnet>.ts.net:8443/health`.
 5. In Vercel, `NEXT_PUBLIC_BRIDGE_URL=https://<mac-mini>.<tailnet>.ts.net:8443` (#44; not a
    secret: only tailnet devices can reach it).
+6. The first time the console calls the bridge, the browser may ask whether
+   console.stevehetzel.com may reach devices on your local network: allow it (a public page
+   calling a tailnet address). The bridge answers Chrome's private-network preflight.
 
 `claude` must be signed in on the Mac (it is when Claude Code works in a terminal there).
 Logs: `pm2 logs console-bridge`. Updating: `git pull`, then `pm2 restart console-bridge`.

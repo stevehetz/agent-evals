@@ -47,6 +47,10 @@ test('cors_headers only for allowed origins', () => {
         cors_headers('https://console.stevehetzel.com', S)['access-control-allow-origin'],
         'https://console.stevehetzel.com'
     );
+    assert.equal(
+        cors_headers('https://console.stevehetzel.com', S)['access-control-allow-private-network'],
+        'true'
+    );
     assert.deepEqual(cors_headers('https://evil.example', S), {});
     assert.deepEqual(cors_headers(undefined, S), {});
 });

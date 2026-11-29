@@ -58,6 +58,9 @@ export function cors_headers(origin, s) {
         'access-control-allow-methods': 'GET, POST, OPTIONS',
         'access-control-allow-headers': 'content-type',
         'access-control-max-age': '600',
+        // A public page calling a private (tailnet) address: Chrome's private network checks
+        // want this on the preflight
+        'access-control-allow-private-network': 'true',
         vary: 'Origin'
     };
 }
