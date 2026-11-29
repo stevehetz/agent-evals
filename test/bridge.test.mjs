@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-    ALLOWED,
+    BASH_ALLOWED,
     DENIED,
+    allowed_tools,
+    repo_list,
     MAX_PROMPT,
     claude_args,
     cors_headers,
@@ -24,6 +26,9 @@ test('settings: defaults, and the repo list and origins from the environment', (
     assert.ok(d.origins.includes('https://console.stevehetzel.com'));
     assert.ok(d.repos.has('stevehetzl/agent-console'));
     assert.equal(S.repos.get('me/app'), '/tmp/app');
+    // Every turn runs in one empty folder, by default under the home folder
+    assert.ok(d.workdir.endsWith('/.console-bridge/workspace'));
+    assert.equal(settings({ BRIDGE_WORKDIR: '/tmp/w/' }).workdir, '/tmp/w');
     assert.deepEqual(settings({ BRIDGE_ORIGINS: 'https://a.test, https://b.test' }).origins, [
         'https://a.test',
         'https://b.test'
@@ -55,31 +60,20 @@ test('cors_headers only for allowed origins', () => {
     assert.deepEqual(cors_headers(undefined, S), {});
 });
 
-test('plan_request checks the repo, the prompt and the session id', () => {
-    assert.deepEqual(plan_request({ repo: 'me/app', prompt: '  Add a thing  ' }, S), {
-        repo: 'me/app',
-        cwd: '/tmp/app',
-        prompt: 'Add a thing',
-        session_id: null
-    });
-    assert.equal(plan_request({ repo: 'me/app', prompt: 'x', session_id: ID }, S).session_id, ID);
-    assert.throws(() => plan_request(null, S), /JSON object/);
-    assert.throws(() => plan_request({ repo: '../etc', prompt: 'x' }, S), /owner\/name/);
-    assert.throws(() => plan_request({ repo: 'me/other', prompt: 'x' }, S), /not one the bridge/);
-    assert.throws(() => plan_request({ repo: 'me/app', prompt: '   ' }, S), /empty/);
-    assert.throws(
-        () => plan_request({ repo: 'me/app', prompt: 'x'.repeat(MAX_PROMPT + 1) }, S),
-        /over/
-    );
-    assert.throws(
-        () => plan_request({ repo: 'me/app', prompt: 'x', session_id: '--dangerously' }, S),
-        /UUID/
-    );
+test('plan_request checks the prompt and the session id; no repo (#63)', () => {
+    assert.deepEqual(plan_request({ prompt: '  Add a thing  ' }), { prompt: 'Add a thing', session_id: null });
+    // A repo sent anyway is ignored: Claude works it out, and can only read the bridge's repos
+    assert.deepEqual(plan_request({ repo: '../etc', prompt: 'x' }), { prompt: 'x', session_id: null });
+    assert.equal(plan_request({ prompt: 'x', session_id: ID }).session_id, ID);
+    assert.throws(() => plan_request(null), /JSON object/);
+    assert.throws(() => plan_request({ prompt: '   ' }), /empty/);
+    assert.throws(() => plan_request({ prompt: 'x'.repeat(MAX_PROMPT + 1) }), /over/);
+    assert.throws(() => plan_request({ prompt: 'x', session_id: '--dangerously' }), /UUID/);
 });
 
 test('claude_args: read-only tools, nothing asked, no settings or MCP, resume when given', () => {
     const prompt = '- add assignees\n- --dangerously-skip-permissions';
-    const args = claude_args({ prompt, session_id: null, repo: 'me/app' }, S, 'Plan {repo}.');
+    const args = claude_args({ prompt, session_id: null }, S, 'Plan in:\n{repos}');
     const after = flag => args[args.indexOf(flag) + 1];
     assert.equal(args[0], '-p');
     // The prompt goes on stdin: never an argument, so a leading dash can't become an option
@@ -89,21 +83,31 @@ test('claude_args: read-only tools, nothing asked, no settings or MCP, resume wh
     assert.equal(after('--permission-mode'), 'dontAsk');
     assert.equal(after('--setting-sources'), '');
     assert.ok(args.includes('--strict-mcp-config'));
-    assert.equal(after('--append-system-prompt'), 'Plan me/app.');
-    for (const a of ALLOWED) assert.ok(args.includes(a), a);
+    assert.equal(after('--append-system-prompt'), 'Plan in:\n- me/app: /tmp/app');
+    const allowed = allowed_tools(S);
+    for (const a of allowed) assert.ok(args.includes(a), a);
     for (const d of DENIED) assert.ok(args.includes(d), d);
-    // The file tools reach only the repo's checkout, never the rest of the Mac mini
-    for (const t of ['Read', 'Grep', 'Glob']) assert.ok(!ALLOWED.includes(t), `bare ${t}`);
-    assert.ok(ALLOWED.includes('Read(./**)'));
+    // The file tools reach only the repos' checkouts, by absolute path, never the rest of the
+    // Mac mini; no bare tool and no relative rule
+    assert.deepEqual(allowed.filter(a => !a.startsWith('Bash')), [
+        'Read(//tmp/app/**)',
+        'Grep(//tmp/app/**)',
+        'Glob(//tmp/app/**)'
+    ]);
+    for (const t of ['Read', 'Grep', 'Glob']) assert.ok(!allowed.includes(t), `bare ${t}`);
+    // Secret files are denied by absolute rules: relative ones match only the empty work folder
+    for (const d of DENIED) assert.match(d, /^Read\(\/\/\*\*\//);
     // Bash is only allowed for listing and viewing issues
+    assert.deepEqual(BASH_ALLOWED, ['Bash(gh issue list:*)', 'Bash(gh issue view:*)']);
     assert.deepEqual(
-        ALLOWED.filter(a => a.startsWith('Bash')),
-        ['Bash(gh issue list:*)', 'Bash(gh issue view:*)']
+        allowed.filter(a => a.startsWith('Bash')),
+        BASH_ALLOWED
     );
+    assert.equal(repo_list(S), '- me/app: /tmp/app');
     assert.ok(!args.includes('--resume'));
     assert.ok(!args.includes('--model'));
 
-    const resumed = claude_args({ prompt: 'more', session_id: ID, repo: 'me/app' }, { ...S, model: 'm' }, '');
+    const resumed = claude_args({ prompt: 'more', session_id: ID }, { ...S, model: 'm' }, '');
     assert.equal(resumed[resumed.indexOf('--resume') + 1], ID);
     assert.equal(resumed[resumed.indexOf('--model') + 1], 'm');
 });
@@ -180,6 +184,11 @@ test('extract_drafts reads the last issue-drafts block and keeps only clean fiel
         { repo: 'me/app', title: 'Add a table', body: '## Context', labels: ['enhancement'] },
         { repo: null, title: 'No repo', body: 'b', labels: [] }
     ]);
+    // With the bridge's repos, a draft for any other repo has none
+    assert.deepEqual(
+        extract_drafts(text, ['me/other']).map(d => d.repo),
+        [null, null]
+    );
     assert.deepEqual(extract_drafts('no drafts here'), []);
     assert.deepEqual(extract_drafts('```issue-drafts\nnot json\n```'), []);
     assert.deepEqual(extract_drafts('```issue-drafts\n{"title":"x"}\n```'), []);

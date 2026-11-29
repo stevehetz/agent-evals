@@ -26,6 +26,7 @@ export const DEFAULT_REPOS = ['invokedb', 'agent-console', 'agent-pipeline', 'da
  * BRIDGE_ORIGINS: comma-separated origins (default DEFAULT_ORIGINS).
  * BRIDGE_REPOS: comma-separated owner/name=path (default DEFAULT_REPOS).
  * BRIDGE_PORT (default 8787), BRIDGE_MODEL (optional), BRIDGE_TIMEOUT_S (default 300).
+ * BRIDGE_WORKDIR: the empty folder every turn runs in (default ~/.console-bridge/workspace, #63).
  */
 export function settings(env = process.env) {
     const list = v =>
@@ -43,7 +44,10 @@ export function settings(env = process.env) {
     return {
         owner: String(env.BRIDGE_OWNER || '').trim(),
         origins: env.BRIDGE_ORIGINS ? list(env.BRIDGE_ORIGINS) : DEFAULT_ORIGINS,
-        repos: new Map(repos),
+        repos: new Map(repos.map(([r, p]) => [r, path.resolve(p)])),
+        workdir: path.resolve(
+            String(env.BRIDGE_WORKDIR || '').trim() || path.join(os.homedir(), '.console-bridge', 'workspace')
+        ),
         port: Number(env.BRIDGE_PORT) || 8787,
         model: String(env.BRIDGE_MODEL || '').trim() || null,
         timeout_ms: (Number(env.BRIDGE_TIMEOUT_S) || 300) * 1000
@@ -82,46 +86,61 @@ export function refuse(headers, s) {
 }
 
 /**
- * A /plan request body checked: { repo, prompt, session_id? }. Throws with what's wrong.
- * @returns {{ repo: string, cwd: string, prompt: string, session_id: string | null }}
+ * A /plan request body checked: { prompt, session_id? }. No repo: Claude works out which of
+ * the bridge's repos the owner means (#63). Throws with what's wrong.
+ * @returns {{ prompt: string, session_id: string | null }}
  */
-export function plan_request(body, s) {
+export function plan_request(body) {
     if (!body || typeof body !== 'object') throw new Error('expected a JSON object');
-    const repo = String(body.repo || '');
-    if (!REPO.test(repo)) throw new Error('repo must be owner/name');
-    const cwd = s.repos.get(repo);
-    if (!cwd) throw new Error(`repo ${repo} is not one the bridge plans in`);
     const prompt = String(body.prompt || '').trim();
     if (!prompt) throw new Error('prompt is empty');
     if (prompt.length > MAX_PROMPT) throw new Error(`prompt is over ${MAX_PROMPT} characters`);
     const session_id = body.session_id ? String(body.session_id) : null;
     if (session_id && !UUID.test(session_id)) throw new Error('session_id must be a UUID');
-    return { repo, cwd, prompt, session_id };
+    return { prompt, session_id };
 }
 
+/** A Claude Code permission rule for everything under an absolute folder: `//abs/path/**`. */
+const under = (tool, dir) => `${tool}(/${dir.replace(/\/+$/, '')}/**)`;
+
 /**
- * The tools Claude gets: reading the repo and listing or viewing its issues, nothing else. The
- * file tools are scoped to the checkout (`./**`): a bare `Read` would allow any file on the Mac
- * mini (`~/.ssh`, other projects' secrets), and dontAsk denies what isn't allowed.
+ * The tools Claude gets: reading the repos' checkouts and listing or viewing issues, nothing
+ * else. Every turn runs in an empty folder (`workdir`), and the file tools are allowed only
+ * under each repo's checkout, by absolute path: a bare `Read` would allow any file on the Mac
+ * mini (`~/.ssh`, other projects' secrets), and dontAsk denies what isn't allowed. Shell reads
+ * (`cat`) follow the same Read rules.
  */
 export const TOOLS = ['Read', 'Grep', 'Glob', 'Bash'];
-export const ALLOWED = ['Read(./**)', 'Grep(./**)', 'Glob(./**)', 'Bash(gh issue list:*)', 'Bash(gh issue view:*)'];
-/** Files that may hold secrets are never read, in any repo. */
+export const BASH_ALLOWED = ['Bash(gh issue list:*)', 'Bash(gh issue view:*)'];
+export function allowed_tools(s) {
+    const files = [...s.repos.values()].flatMap(dir => ['Read', 'Grep', 'Glob'].map(t => under(t, dir)));
+    return [...files, ...BASH_ALLOWED];
+}
+/**
+ * Files that may hold secrets are never read, in any repo. Absolute (`//**`): a relative
+ * `**` only matches under the working folder, which holds nothing (checked 2026-11-29: the
+ * relative rules let a turn from the work folder read a repo's `.env.local`).
+ */
 export const DENIED = [
-    'Read(**/.env*)',
-    'Read(**/*.pem)',
-    'Read(**/*.key)',
-    'Read(**/config/**)',
-    'Read(**/secrets/**)',
-    'Read(**/.git/**)'
+    'Read(//**/.env*)',
+    'Read(//**/*.pem)',
+    'Read(//**/*.key)',
+    'Read(//**/config/**)',
+    'Read(//**/secrets/**)',
+    'Read(//**/.git/**)'
 ];
+
+/** The repos and their checkouts, for the system prompt's {repos}. */
+export function repo_list(s) {
+    return [...s.repos].map(([repo, dir]) => `- ${repo}: ${dir}`).join('\n');
+}
 
 /**
  * The `claude` arguments for a planning turn (a new conversation, or `--resume` of one). The
  * prompt is not among them: it goes on stdin, so a prompt starting with `-` (a Markdown list)
  * can't be read as an option.
  */
-export function claude_args({ session_id, repo }, s, system_prompt) {
+export function claude_args({ session_id }, s, system_prompt) {
     const args = [
         '-p',
         '--output-format',
@@ -131,7 +150,7 @@ export function claude_args({ session_id, repo }, s, system_prompt) {
         '--tools',
         TOOLS.join(','),
         '--allowedTools',
-        ...ALLOWED,
+        ...allowed_tools(s),
         '--disallowedTools',
         ...DENIED,
         // Anything not allowed is denied, never asked about (there's no one to ask)
@@ -142,7 +161,7 @@ export function claude_args({ session_id, repo }, s, system_prompt) {
         '',
         '--strict-mcp-config',
         '--append-system-prompt',
-        system_prompt.replaceAll('{repo}', repo)
+        system_prompt.replaceAll('{repos}', repo_list(s))
     ];
     if (s.model) args.push('--model', s.model);
     if (session_id) args.push('--resume', session_id);
@@ -205,9 +224,12 @@ function tool_detail(block) {
 /**
  * The draft issues in Claude's final text: the JSON array in the last ```issue-drafts fence
  * (the system prompt asks for it). Each draft keeps only title, body, labels and repo, all
- * strings; malformed drafts are dropped. [] when there are none.
+ * strings; malformed drafts are dropped, and a repo outside `known` (the bridge's repos, when
+ * given) becomes null. [] when there are none.
+ * @param {Iterable<string>} [known]
  */
-export function extract_drafts(text) {
+export function extract_drafts(text, known) {
+    const repos = known ? new Set(known) : null;
     const fences = [...String(text || '').matchAll(/```issue-drafts\s*\n([\s\S]*?)```/g)];
     if (!fences.length) return [];
     let list;
@@ -220,7 +242,10 @@ export function extract_drafts(text) {
     return list
         .filter(d => d && typeof d.title === 'string' && d.title.trim() && typeof d.body === 'string')
         .map(d => ({
-            repo: typeof d.repo === 'string' && REPO.test(d.repo) ? d.repo : null,
+            repo:
+                typeof d.repo === 'string' && REPO.test(d.repo) && (!repos || repos.has(d.repo))
+                    ? d.repo
+                    : null,
             title: d.title.trim().slice(0, 256),
             body: d.body,
             labels: Array.isArray(d.labels)

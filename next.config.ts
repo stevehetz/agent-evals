@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
             },
             // Work became the home page and the project pages moved under /evals (#49)
             { source: '/work', destination: '/', permanent: true },
+            // Plan with Claude became the Agent panel on Work (#63)
+            { source: '/plan', destination: '/', permanent: false },
             { source: '/p', destination: '/evals', permanent: true },
             { source: '/p/:path*', destination: '/evals/:path*', permanent: true }
         ];
