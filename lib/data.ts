@@ -6,7 +6,7 @@ import { cacheLife } from 'next/cache';
 import { after } from 'next/server';
 import { DEFAULT_OWNER } from './auth.mjs';
 import { copy_state } from './boards.mjs';
-import { read_sync, refresh_boards } from './boards-sync.mjs';
+import { one_per_item, read_sync, refresh_boards } from './boards-sync.mjs';
 import { GitHub } from './github.mjs';
 import { InvokeDB } from './invokedb.mjs';
 import { active_projects } from './projects.mjs';
@@ -229,7 +229,7 @@ export async function refresh_board_copy({ force = false } = {}) {
 async function read_copy() {
     const d = db();
     const [rows, sync] = await Promise.all([d.query_all(TABLE.board_items), read_sync(d)]);
-    return { rows: rows as BoardItem[], sync };
+    return { rows: one_per_item(rows) as BoardItem[], sync };
 }
 
 /**

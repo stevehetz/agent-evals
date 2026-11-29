@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BOARD_ITEMS_QUERY, BOARDS_QUERY, NEEDS_OWNER_QUERY } from '../lib/boards-fetch.mjs';
-import { read_sync, refresh_boards, SYNC_ID } from '../lib/boards-sync.mjs';
+import { LOCK_SETTLE_MS, one_per_item, read_sync, refresh_boards as refresh_real, SYNC_ID } from '../lib/boards-sync.mjs';
 import { LOCK_MS } from '../lib/boards.mjs';
 
 function issue(id, number) {
@@ -79,6 +79,54 @@ function fake_db(tables = {}) {
 
 const NOW = 10_000_000;
 const clock = (t = NOW) => () => t;
+/** refresh_boards without the lock's real wait (tests that race two refreshes pass their own). */
+const refresh_boards = (/** @type {any} */ o) => refresh_real({ sleep: async () => {}, ...o });
+
+test('refresh_boards: of two refreshes at once, only the one that stamped the lock last runs', async () => {
+    const db = fake_db({ board_sync: [{ _id: 's', id: SYNC_ID, fetched_at: NOW - 60_000, refreshing_at: 0 }] });
+    const waits = [];
+    const sleep = (/** @type {number} */ ms) => {
+        waits.push(ms);
+        return new Promise(resolve => setTimeout(resolve, 5));
+    };
+    const gh_a = fake_github([issue('a', 1), issue('b', 2)]);
+    const gh_b = fake_github([issue('a', 1), issue('b', 2)]);
+    const [a, b] = await Promise.all([
+        refresh_real({ gh: gh_a, db, owners: ['x'], now: clock(NOW), sleep }),
+        refresh_real({ gh: gh_b, db, owners: ['x'], now: clock(NOW + 1), sleep })
+    ]);
+    assert.deepEqual(waits, [LOCK_SETTLE_MS, LOCK_SETTLE_MS]);
+    assert.deepEqual(a, { ran: false, why: 'running' });
+    assert.equal(b.ran, true);
+    assert.equal(gh_a.calls, 0);
+    assert.deepEqual(db.data.board_items.map(r => r.item_id).sort(), ['a', 'b']);
+    const sync = await read_sync(db);
+    assert.equal(sync.refreshing_at, 0);
+    assert.equal(sync.fetched_at, NOW + 1);
+});
+
+test('refresh_boards: doesn\'t insert an item another refresh inserted meanwhile', async () => {
+    const db = fake_db();
+    const gh = fake_github([issue('a', 1), issue('b', 2)]);
+    // Another refresh inserts `a` while this one reads GitHub
+    const graphql = gh.graphql.bind(gh);
+    gh.graphql = async (q, v) => {
+        if (!db.data.board_items.length) db.data.board_items.push({ _id: 'other', item_id: 'a' });
+        return graphql(q, v);
+    };
+    const out = await refresh_boards({ gh, db, owners: ['x'], now: clock() });
+    assert.equal(out.inserted, 1);
+    assert.deepEqual(db.data.board_items.map(r => r.item_id).sort(), ['a', 'b']);
+});
+
+test('one_per_item: keeps the first row of each item', () => {
+    const rows = [
+        { _id: '1', item_id: 'a' },
+        { _id: '2', item_id: 'b' },
+        { _id: '3', item_id: 'a' }
+    ];
+    assert.deepEqual(one_per_item(rows).map(r => r._id), ['1', '2']);
+});
 
 test('refresh_boards: the first refresh makes the sync row, writes the items and records the read', async () => {
     const db = fake_db();

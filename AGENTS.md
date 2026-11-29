@@ -73,7 +73,10 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `lib/boards-sync.mjs` `refresh_boards` writes only what changed (`diff_rows`; a read with
   no board items never wipes the copy, `can_replace`) into **`board_items`**, and the time of
   the read into the one **`board_sync`** row, which is also the lock (one refresh at a time;
-  one older than `LOCK_MS` died) and records the pinger's last call (`pinged_at`) and the last
+  one older than `LOCK_MS` died; InvokeDB has no conditional update, so a refresh stamps it,
+  waits `LOCK_SETTLE_MS` and stands down if another stamped it after; for two stamped in the
+  same millisecond, inserts skip items already stored and `one_per_item` hides a duplicate
+  until the next refresh removes it) and records the pinger's last call (`pinged_at`) and the last
   error. `lib/data.ts` `board_items()` reads the copy (not cached: ~0.2 s, the same on every
   instance); by `copy_state`, a copy older than 15 s is refreshed after the response
   (`after`), and one older than 2 min (or none) is refreshed first. **`/api/boards/refresh`**
@@ -86,7 +89,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   rate limit (`boards_error_kind`) shows a card only when there's no copy to show; other pages
   don't read boards. Above the table `components/live-refresh.tsx` says
   "Updated <n>s ago" (when GitHub was read), has a Refresh button (`router.refresh()`) and
-  refreshes by itself every 60 s while the tab is visible. Columns: closed/merged or a Status
+  refreshes by itself every 15 s while the tab is visible. Columns: closed/merged or a Status
   naming done → Done (shown for 14 days), a Status naming progress → In Progress, else Todo.
   Needs you: open items labelled `needs-owner`, `agent-stuck` or `you`, and open PRs labelled
   `hold` (#65). Each PR there labelled `needs-owner` or `hold` shows, in place of its stage,
@@ -180,7 +183,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   the Project menu (`components/project-picker.tsx`, from `app/evals/layout.tsx`; its links and
   the All table's sort are `lib/evals-nav.mjs`): a project keeps the current tab, All goes to
   `/evals`. Every read in `lib/data.ts` filters on the project (`board_items()`, every
-  board, reads GitHub, not InvokeDB), and a run of another project reads as not found. `next.config.ts`
+  board, reads InvokeDB's copy of the boards, not one project's rows), and a run of another project reads as not found. `next.config.ts`
   redirects the old URLs permanently: `/p/<project>/*` → `/evals/<project>/*`, `/work` → `/`,
   and the pre-#11 `/runs` URLs to InvokeDB's.
 - Look: colours are tokens in `app/globals.css` (light, and dark from the device or
