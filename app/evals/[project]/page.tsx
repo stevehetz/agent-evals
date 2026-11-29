@@ -22,7 +22,7 @@ const RANGES = [
     { days: 0, label: 'All' }
 ];
 
-type Props = PageProps<'/p/[project]'>;
+type Props = PageProps<'/evals/[project]'>;
 
 export default function ProjectPage({ params, searchParams }: Props) {
     return (
@@ -59,6 +59,7 @@ async function Overview({ params, searchParams }: Props) {
 
     return (
         <>
+            {p.description && <p className="project-desc">{p.description}</p>}
             <div className="controls" aria-label="Time range">
                 <div className="seg">
                     {RANGES.map(r => (

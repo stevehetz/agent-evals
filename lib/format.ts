@@ -27,7 +27,7 @@ export function agent_color(agent: string, order: string[] = []): string {
 }
 
 export function project_path(project: string, rest = ''): string {
-    return `/p/${encodeURIComponent(project)}${rest}`;
+    return `/evals/${encodeURIComponent(project)}${rest}`;
 }
 
 export function money(n: number | null | undefined, digits = 2): string {
