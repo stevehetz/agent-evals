@@ -29,3 +29,4 @@ jobs:
       branch: ${{ inputs.branch }}
       held_paths: |
         .github/
+        bridge/

@@ -15,7 +15,8 @@
         "test": "node --test \"test/*.test.mjs\"",
         "setup:tables": "node scripts/setup-tables.mjs",
         "collect": "node scripts/collect.mjs",
-        "judge": "node scripts/judge.mjs"
+        "judge": "node scripts/judge.mjs",
+        "bridge": "node bridge/server.mjs"
     },
     "dependencies": {
         "@anthropic-ai/sdk": "^1.14.0",
