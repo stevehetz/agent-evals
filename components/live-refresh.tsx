@@ -22,6 +22,9 @@ export function LiveRefresh({ fetched_at }: { fetched_at: number }) {
     const router = useRouter();
     const [pending, start] = useTransition();
     const [now, set_now] = useState<number | null>(null);
+    // Only a refresh the user asked for is announced; the ticking clock and the refresh
+    // every 60 s stay quiet for screen readers
+    const [asked, set_asked] = useState(false);
 
     useEffect(() => {
         const tick = () => set_now(Date.now());
@@ -54,8 +57,9 @@ export function LiveRefresh({ fetched_at }: { fetched_at: number }) {
     }, [router, fetched_at]);
 
     const iso = new Date(fetched_at).toISOString();
+    const announce = !asked ? '' : pending ? 'Refreshing the boards…' : 'Boards refreshed';
     return (
-        <p className="live-refresh muted" role="status">
+        <p className="live-refresh muted">
             <span>
                 Updated{' '}
                 <time dateTime={iso}>{now === null ? 'just now' : ago(now - fetched_at)}</time>
@@ -63,11 +67,17 @@ export function LiveRefresh({ fetched_at }: { fetched_at: number }) {
             <button
                 type="button"
                 className="link-button"
-                onClick={() => start(() => router.refresh())}
+                onClick={() => {
+                    set_asked(true);
+                    start(() => router.refresh());
+                }}
                 disabled={pending}
             >
                 {pending ? 'Refreshing…' : 'Refresh'}
             </button>
+            <span className="sr-only" role="status">
+                {announce}
+            </span>
         </p>
     );
 }
