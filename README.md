@@ -113,6 +113,28 @@ Without the first three, there's no Sign in link and the app works as before. On
 3. Locally: a second OAuth App with callback `http://localhost:3000/auth/callback` and its
    vars in `.env.local`.
 
+### After each deploy: E2E and failure reports (#18)
+
+Vercel records every deploy as a GitHub Deployment, and `.github/workflows/e2e.yml` runs on its
+status (until #87 moves it there, the workflow waits as `docs/e2e-workflow.yml`). When a deploy succeeds it runs the Playwright test in `e2e/` against it (production at
+https://console.stevehetzel.com, a PR's preview at its own URL): Evals lists `invokedb`, and the
+project's overview, runs, a run's trace and time to signal load with data, with no console
+errors. When a deploy fails, or the test does, it reports it with the Vercel build log
+(`vercel inspect <url> --logs`): for production an issue labelled `bug` (later failures comment
+on the open one), for a preview a comment on its PR, and a Telegram message either way.
+
+```sh
+npx playwright install chromium
+npm run e2e                                    # against production
+E2E_BASE_URL=http://localhost:3000 npm run e2e # or any other deploy
+```
+
+| Repo secret                       | What (each optional: without it that part is skipped)                                                    |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `VERCEL_AUTOMATION_BYPASS_SECRET` | Vercel → `agent-console` → Settings → Deployment Protection → Protection Bypass for Automation; tests previews |
+| `VERCEL_TOKEN`                    | a Vercel token (Account → Tokens, scope `steve-cfd0`) for the build log                                  |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | the bot and chat the report goes to                                                               |
+
 ## Setup
 
 Put `INVOKEDB_API_KEY` (a read-write key for all tables) in `.env.local`, then make the tables:
@@ -132,8 +154,7 @@ node scripts/projects.mjs add my-app --repo me/my-app --workflows claude,review 
     [--agent-pr-label agent-pr] [--ci ci] [--deploy cd] [--e2e e2e] [--dry-run]
 npm run collect -- --dry-run --limit 10   # read GitHub, build rows, write nothing
 npm run collect [-- --project my-app]     # a project's first run backfills it; later runs add only new data
-npm test                                  # unit tests (node:test, no dependencies)
-```
+npm test                                  # unit tests (node:test, no dependencies)```
 
 For each active project, the collector reads its repo with `GITHUB_TOKEN` or your `gh` login:
 every job of its agent workflows whose `claude-code-action` step ran becomes a `runs` row with

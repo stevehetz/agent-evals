@@ -16,7 +16,8 @@
         "setup:tables": "node scripts/setup-tables.mjs",
         "collect": "node scripts/collect.mjs",
         "judge": "node scripts/judge.mjs",
-        "bridge": "node bridge/server.mjs"
+        "bridge": "node bridge/server.mjs",
+        "e2e": "playwright test"
     },
     "dependencies": {
         "@anthropic-ai/sdk": "^1.14.0",
@@ -26,6 +27,7 @@
         "server-only": "^0.0.1"
     },
     "devDependencies": {
+        "@playwright/test": "^1.65.1",
         "@types/node": "^22",
         "@types/react": "^19",
         "@types/react-dom": "^19",
