@@ -26,13 +26,13 @@ interface Turn {
 
 // offline: no answer (this device isn't on Tailscale, or the Mac mini or the bridge is down);
 // refused: the bridge answered but turned this device away (another Tailscale user)
-type Status = 'checking' | 'online' | 'offline' | 'refused';
+export type BridgeStatus = 'checking' | 'online' | 'offline' | 'refused';
 
 /** A network failure in plain words, not the browser's "Failed to fetch" / "Load failed". */
 const LOST = 'Lost the connection to the bridge. Check that this device is on Tailscale and the Mac mini is awake, then try again.';
 
-export function AgentChat({ bridge }: { bridge: string }) {
-    const [status, setStatus] = useState<Status>('checking');
+export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s: BridgeStatus) => void }) {
+    const [status, setStatus] = useState<BridgeStatus>('checking');
     const [why, setWhy] = useState('');
     const [attempt, setAttempt] = useState(0);
     const [prompt, setPrompt] = useState('');
@@ -60,6 +60,9 @@ export function AgentChat({ bridge }: { bridge: string }) {
             .finally(() => clearTimeout(timer));
         return () => c.abort();
     }, [bridge, attempt]);
+
+    // The panel's title bar shows it
+    useEffect(() => onStatus?.(status), [status, onStatus]);
 
     // Keep the newest message in view as it streams
     useEffect(() => {
@@ -175,14 +178,17 @@ export function AgentChat({ bridge }: { bridge: string }) {
         <div className="agent-chat">
             <ol className="plan-turns" ref={list}>
                 {turns.length === 0 && (
-                    <li className="agent-hint muted">
-                        Say what you want done, in any of your repos: Claude reads the code and the open
-                        issues, asks what it needs, and drafts issues for the agents.
+                    <li className="agent-welcome">
+                        <p className="agent-welcome-title">What should get done?</p>
+                        <p className="agent-welcome-text">
+                            Describe a change in any of your repos. Claude reads the code and the open issues, asks what
+                            it needs, then drafts issues for the agents.
+                        </p>
                     </li>
                 )}
                 {turns.map((t, i) => (
                     <li key={i} className={`plan-turn ${t.role}`}>
-                        <div className="plan-who">{t.role === 'you' ? 'You' : 'Claude'}</div>
+                        {t.role === 'claude' && <div className="plan-who">Claude</div>}
                         {t.tools.length > 0 && (
                             <details className="plan-tools">
                                 <summary>
@@ -196,9 +202,17 @@ export function AgentChat({ bridge }: { bridge: string }) {
                                 </ul>
                             </details>
                         )}
-                        <div className="plan-text">
-                            {visible_text(t.text) || (t.done ? '' : 'Thinking…')}
-                        </div>
+                        {visible_text(t.text) ? (
+                            <div className="plan-text">{visible_text(t.text)}</div>
+                        ) : (
+                            !t.done && (
+                                <div className="plan-thinking" role="status" aria-label="Thinking">
+                                    <span />
+                                    <span />
+                                    <span />
+                                </div>
+                            )
+                        )}
                         {t.error && <p className="plan-error">{t.error}</p>}
                         {t.drafts.length > 0 && (
                             <div className="plan-drafts">
@@ -218,35 +232,56 @@ export function AgentChat({ bridge }: { bridge: string }) {
                     send();
                 }}
             >
-                <textarea
-                    value={prompt}
-                    onChange={e => setPrompt(e.target.value)}
-                    onKeyDown={e => {
-                        // Enter sends; Shift+Enter is a new line
-                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                            e.preventDefault();
-                            send();
-                        }
-                    }}
-                    placeholder={turns.length ? 'Answer, or ask for changes' : 'What should get done?'}
-                    rows={2}
-                    maxLength={8000}
-                    disabled={running}
-                    aria-label="Message"
-                />
+                <div className="agent-composer">
+                    <textarea
+                        value={prompt}
+                        onChange={e => setPrompt(e.target.value)}
+                        onKeyDown={e => {
+                            // Enter sends; Shift+Enter is a new line
+                            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                                e.preventDefault();
+                                send();
+                            }
+                        }}
+                        placeholder={turns.length ? 'Answer, or ask for changes' : 'Describe what you want done…'}
+                        rows={2}
+                        maxLength={8000}
+                        disabled={running}
+                        aria-label="Message"
+                    />
+                    {running ? (
+                        <button
+                            type="button"
+                            className="agent-send"
+                            aria-label="Stop"
+                            onClick={() => abort.current?.abort()}
+                        >
+                            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                                <rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor" />
+                            </svg>
+                        </button>
+                    ) : (
+                        <button type="submit" className="agent-send" aria-label="Send" disabled={!prompt.trim()}>
+                            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                                <path
+                                    d="M8 13V3M3.5 7.5 8 3l4.5 4.5"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.8"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                />
+                            </svg>
+                        </button>
+                    )}
+                </div>
                 <div className="agent-input-actions">
                     <button type="button" className="link-button" onClick={reset} disabled={!turns.length}>
                         New conversation
                     </button>
-                    {running ? (
-                        <button type="button" onClick={() => abort.current?.abort()}>
-                            Stop
-                        </button>
-                    ) : (
-                        <button type="submit" disabled={!prompt.trim()}>
-                            Send
-                        </button>
-                    )}
+                    <span className="agent-keys">
+                        <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line
+                    </span>
                 </div>
             </form>
         </div>
@@ -273,8 +308,19 @@ function DraftCard({ draft }: { draft: Draft }) {
             </div>
             {editing ? (
                 <>
-                    <input className="draft-title-input" value={title} onChange={e => setTitle(e.target.value)} aria-label="Title" />
-                    <textarea className="draft-body-input" value={body} onChange={e => setBody(e.target.value)} rows={10} aria-label="Body" />
+                    <input
+                        className="draft-title-input"
+                        value={title}
+                        onChange={e => setTitle(e.target.value)}
+                        aria-label="Title"
+                    />
+                    <textarea
+                        className="draft-body-input"
+                        value={body}
+                        onChange={e => setBody(e.target.value)}
+                        rows={10}
+                        aria-label="Body"
+                    />
                 </>
             ) : (
                 <>

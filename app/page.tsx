@@ -17,7 +17,6 @@ import {
     work_groups,
     work_view
 } from '@/lib/boards.mjs';
-import { AgentPanel } from '@/components/agent-panel';
 import { LiveRefresh } from '@/components/live-refresh';
 import { DEFAULT_OWNER } from '@/lib/auth.mjs';
 import { boards_error_kind } from '@/lib/boards-fetch.mjs';
@@ -31,8 +30,6 @@ import {
     STAGE_BY_AGENT,
     STAGES
 } from '@/lib/pipeline-stage.mjs';
-import { bridge_url } from '@/lib/plan-stream.mjs';
-import { session, sign_in_config } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Work · agent-console' };
 
@@ -109,17 +106,6 @@ async function Work({ searchParams }: Pick<Props, 'searchParams'>) {
             <Boards query={query} />
         </>
     );
-}
-
-/**
- * The Agent button and panel (#63): only for the signed-in owner, and only when the bridge's
- * address is set. The browser talks to the bridge on the Mac mini; this server never does.
- */
-async function Agent() {
-    await connection();
-    if (!sign_in_config() || !(await session())) return null;
-    const url = bridge_url(process.env.NEXT_PUBLIC_BRIDGE_URL);
-    return url ? <AgentPanel bridge={url} /> : null;
 }
 
 /** Whose boards Work shows: the owners of the projects' repos, else the owner's login. */
@@ -210,9 +196,6 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
                         </Link>
                     ))}
                 </nav>
-                <Suspense fallback={null}>
-                    <Agent />
-                </Suspense>
             </div>
             {live.failed.length > 0 && (
                 <p className="live-note muted">

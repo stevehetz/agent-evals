@@ -191,14 +191,16 @@ export type BoardsRead =
 /**
  * Every item on the owners' boards, for the Work page (#30, #52; not per project), read live
  * from GitHub with GITHUB_READ_TOKEN (a classic token with `repo` and `read:project`) and
- * cached 30 s, so a burst of page loads makes one set of GitHub calls. `fetched_at` is when
- * GitHub was read. Without the token it says so; a GitHub error (or rate limit) throws and
- * isn't cached.
+ * cached, so a burst of page loads makes one set of GitHub calls. `fetched_at` is when GitHub
+ * was read. Without the token it says so; a GitHub error (or rate limit) throws and isn't
+ * cached. A read older than 15 s is refreshed in the background; one older than 30 s is never
+ * served (`expire` is the hard limit, and must be longer than `revalidate`), so a reload shows
+ * the boards as of at most 30 s ago.
  * @param owners logins, sorted (part of the cache key)
  */
 export async function board_items(owners: string[]): Promise<BoardsRead> {
     'use cache';
-    cacheLife({ stale: 30, revalidate: 30, expire: 300 });
+    cacheLife({ stale: 15, revalidate: 15, expire: 30 });
     const token = process.env.GITHUB_READ_TOKEN;
     if (!token) return { ok: false, reason: 'no_token' };
     const rows = (await fetch_board_items(new GitHub(token), owners)) as BoardItem[];
