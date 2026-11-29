@@ -11,7 +11,7 @@ import {
     work_view
 } from '../lib/boards.mjs';
 
-const BOARD = { number: 2, title: 'agent-evals' };
+const BOARD = { number: 2, title: 'agent-console' };
 const NOW = Date.parse('2026-11-29T12:00:00Z');
 
 function issue_node(over = {}) {
@@ -24,10 +24,10 @@ function issue_node(over = {}) {
             number: 11,
             title: 'Add projects',
             state: 'OPEN',
-            url: 'https://github.com/stevehetzl/agent-evals/issues/11',
+            url: 'https://github.com/stevehetzl/agent-console/issues/11',
             closedAt: null,
             updatedAt: '2026-11-28T09:00:00Z',
-            repository: { nameWithOwner: 'stevehetzl/agent-evals' },
+            repository: { nameWithOwner: 'stevehetzl/agent-console' },
             labels: { nodes: [{ name: 'enhancement' }, { name: 'agent' }] },
             assignees: { nodes: [{ login: 'stevehetzl' }] },
             closedByPullRequestsReferences: { nodes: [] },
@@ -41,13 +41,13 @@ function row(over = {}) {
     return {
         item_id: 'PVTI_x',
         board: 2,
-        board_title: 'agent-evals',
+        board_title: 'agent-console',
         position: 0,
         kind: 'issue',
-        repo: 'stevehetzl/agent-evals',
+        repo: 'stevehetzl/agent-console',
         number: 1,
         title: 'An issue',
-        url: 'https://github.com/stevehetzl/agent-evals/issues/1',
+        url: 'https://github.com/stevehetzl/agent-console/issues/1',
         state: 'open',
         status: 'Todo',
         labels: null,
@@ -65,13 +65,13 @@ test('board_item_row turns an issue on a board into a row', () => {
     assert.deepEqual(r, {
         item_id: 'PVTI_1',
         board: 2,
-        board_title: 'agent-evals',
+        board_title: 'agent-console',
         position: 3,
         kind: 'issue',
-        repo: 'stevehetzl/agent-evals',
+        repo: 'stevehetzl/agent-console',
         number: 11,
         title: 'Add projects',
-        url: 'https://github.com/stevehetzl/agent-evals/issues/11',
+        url: 'https://github.com/stevehetzl/agent-console/issues/11',
         state: 'open',
         status: 'Todo',
         labels: 'enhancement, agent',
@@ -188,18 +188,18 @@ test('work_view groups each board into columns, in board order, Done newest firs
     const v = work_view(rows, { now: NOW });
     assert.deepEqual(
         v.boards.map(b => b.title),
-        ['InvokeDB', 'agent-evals']
+        ['InvokeDB', 'agent-console']
     );
     const evals = v.boards[1];
     assert.deepEqual(evals.columns.todo.map(r => r.item_id), ['b', 'a']);
     assert.deepEqual(evals.columns.in_progress.map(r => r.item_id), ['c']);
     assert.deepEqual(evals.columns.done.map(r => r.item_id), ['e', 'd']);
     assert.equal(evals.older_done, 1);
-    assert.deepEqual(evals.repos, ['stevehetzl/agent-evals']);
+    assert.deepEqual(evals.repos, ['stevehetzl/agent-console']);
     assert.deepEqual(v.counts, { todo: 3, in_progress: 1, done: 2 });
     assert.deepEqual(v.all_boards, [
         { board: 1, title: 'InvokeDB' },
-        { board: 2, title: 'agent-evals' }
+        { board: 2, title: 'agent-console' }
     ]);
 });
 

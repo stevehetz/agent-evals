@@ -4,7 +4,7 @@ import { Nav } from '@/components/nav';
 import './globals.css';
 
 export const metadata: Metadata = {
-    title: 'agent-evals',
+    title: 'agent-console',
     description:
         'Tracing and evaluation of the AI agents that build InvokeDB, with the data stored in InvokeDB.'
 };
@@ -16,10 +16,10 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
                 <header className="top">
                     <div className="top-inner">
                         <Link href="/" className="brand">
-                            agent-evals
+                            agent-console
                         </Link>
                         <Nav />
-                        <a className="source" href="https://github.com/stevehetzl/agent-evals">
+                        <a className="source" href="https://github.com/stevehetzl/agent-console">
                             Source
                         </a>
                     </div>
