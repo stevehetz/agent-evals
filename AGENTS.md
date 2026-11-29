@@ -167,7 +167,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
   `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs`,
-  `agent-chat.mjs`, `admin-health.mjs` and `auth.mjs` are pure (a
+  `agent-chat.mjs`, `admin-health.mjs`, `status.mjs` and `auth.mjs` are pure (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
   trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
   and the slowest items; a merged PR and what followed it → its escape, and work items → the
@@ -266,6 +266,12 @@ update, since the admin area refuses an admin's own account).
 
 ## How work is tracked
 
+- **A CLI session starts with `npm run status`** (#83, `scripts/status.mjs`, its formatting
+  `lib/status.mjs`, pure and tested): Work's view from InvokeDB's copy of the boards (Needs
+  you, In Progress, each board's next Todo, `(queued)` when labelled `agent`; `--board <n>`,
+  `--all`, `--json`), grouped by `lib/boards.mjs`'s own rules, no GitHub calls; it warns when
+  the copy is over 10 min old (the pinger may be down). The boards and Work are the live
+  status; the workspace HANDOFF holds decisions and what waits on the owner, not issues.
 - Issues in this repo, in priority order on the project board **agent-console**
   (https://github.com/users/stevehetzl/projects/2). "What's next" is the top `Todo` item. The
   board adds new open issues by itself (filter `is:issue is:open`).

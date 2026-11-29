@@ -165,6 +165,18 @@ Refreshing needs, in Vercel's env vars, `GITHUB_READ_TOKEN` (a classic token wit
 `board_sync` only) and `BOARDS_REFRESH_SECRET` (32+ random characters, for the pinger).
 Without them Work shows the copy it has.
 
+**In the terminal** (#83), the same view from the copy, no browser and no GitHub calls (reads
+`INVOKEDB_API_KEY` from `.env.local`): when the copy was read (with a warning past 10 minutes:
+the pinger may be down), Needs you, In Progress and each board's next Todo items (`(queued)`
+when labelled `agent`), each as `repo#number title [labels]`.
+
+```sh
+npm run status                  # Needs you, In Progress, the next 5 Todo per board
+npm run status -- --board 2     # one board
+npm run status -- --all         # every Todo item
+npm run status -- --json        # the same, as JSON
+```
+
 **Every hour**, `.github/workflows/collect.yml` runs the same collector in GitHub Actions (also
 by hand: Actions → Collect → Run workflow, optionally for one project). It needs the repo
 secrets `INVOKEDB_API_KEY` (read-write, all tables) and `INVOKEDB_BASE`; without them it
