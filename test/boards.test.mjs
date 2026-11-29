@@ -4,9 +4,7 @@ import {
     board_item_row,
     board_summaries,
     board_url,
-    can_replace,
     column_of,
-    diff_rows,
     label_badges,
     label_tone,
     linked_pr,
@@ -333,60 +331,6 @@ test('work_view: a held PR in Needs you, ready to merge before newer items (#65)
     ];
     const ids = work_view(rows, { now: NOW }).needs_you.map(r => r.item_id);
     assert.deepEqual(ids, ['pr:stevehetzl/agent-console#64', 'a']);
-});
-
-test('diff_rows inserts new items, updates only changed fields and deletes removed ones', () => {
-    const stored = [
-        { _id: '1', ...row({ item_id: 'a', status: 'Todo' }) },
-        { _id: '2', ...row({ item_id: 'b' }) },
-        { _id: '3', ...row({ item_id: 'gone' }) },
-        // The same item stored twice: the second copy goes
-        { _id: '4', ...row({ item_id: 'b' }) }
-    ];
-    const fresh = [
-        row({ item_id: 'a', status: 'In Progress', labels: 'agent' }),
-        row({ item_id: 'b' }),
-        row({ item_id: 'new' })
-    ];
-    const d = diff_rows(stored, fresh);
-    assert.deepEqual(d.insert.map(r => r.item_id), ['new']);
-    assert.deepEqual(d.update, [{ _id: '1', status: 'In Progress', labels: 'agent' }]);
-    assert.deepEqual(d.remove.sort(), ['3', '4']);
-});
-
-test('diff_rows: InvokeDB date and number forms, and empty values, are not changes', () => {
-    const stored = [
-        {
-            _id: '1',
-            ...row({
-                item_id: 'a',
-                position: '0',
-                board: '2',
-                // The old InvokeDB date form, to the minute
-                updated_at: '2026-11-28 10:00:00 AM',
-                labels: '',
-                closed_at: undefined
-            })
-        }
-    ];
-    const fresh = [row({ item_id: 'a', updated_at: '2026-11-28T10:00:31Z', labels: null })];
-    assert.deepEqual(diff_rows(stored, fresh), { insert: [], update: [], remove: [] });
-
-    // A value that became empty is cleared
-    const cleared = diff_rows([{ _id: '1', ...row({ item_id: 'a', labels: 'you' }) }], [row({ item_id: 'a' })]);
-    assert.deepEqual(cleared.update, [{ _id: '1', labels: null }]);
-});
-
-test('can_replace: a read with no board items never wipes stored ones', () => {
-    const stored = [row({ item_id: 'a' }), row({ item_id: 'pr:x#1', board: null })];
-    const only_prs = [row({ item_id: 'pr:x#1', board: null })];
-    // A token that can't see the boards: only the needs-owner PRs came back
-    assert.equal(can_replace(stored, only_prs), false);
-    assert.equal(can_replace(stored, []), false);
-    // Something was read, or nothing was stored: fine
-    assert.equal(can_replace(stored, [row({ item_id: 'b' })]), true);
-    assert.equal(can_replace([], only_prs), true);
-    assert.equal(can_replace(only_prs, []), true);
 });
 
 test('relative_time: just now, minutes, hours, yesterday, then the date', () => {

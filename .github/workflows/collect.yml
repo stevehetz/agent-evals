@@ -8,8 +8,6 @@
 # (the agent-evals workspace, capped at $5 a month); without it only the judges are skipped.
 # GitHub is read with the workflow token, or COLLECT_GITHUB_TOKEN when set (a token that can
 # read the projects' Actions logs, if the workflow token can't read another repo's).
-# BOARDS_GITHUB_TOKEN (optional, #30): a token with read:project for the owner's Project
-# boards (the Work page); without it the collect skips the boards and does the rest.
 name: Collect
 
 on:
@@ -63,7 +61,6 @@ jobs:
           INVOKEDB_API_KEY: ${{ secrets.INVOKEDB_API_KEY }}
           INVOKEDB_BASE: ${{ secrets.INVOKEDB_BASE }}
           GITHUB_TOKEN: ${{ secrets.COLLECT_GITHUB_TOKEN || github.token }}
-          BOARDS_GITHUB_TOKEN: ${{ secrets.BOARDS_GITHUB_TOKEN }}
           PROJECT: ${{ inputs.project }}
         run: |
           set -euo pipefail
