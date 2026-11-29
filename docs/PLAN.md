@@ -87,7 +87,9 @@ stricter or looser. Rules in `lib/judges.mjs`; the page is `/evals/<project>/eva
   data and renders the glossary. Every definition lives in `lib/glossary.ts`.
 - **Work** (`/`, #30, the home page since #49, read-only): every board of the owner (one per repo) in one table
   grouped Needs you / In Progress / Todo / Done (#36), from `board_items` (rules in
-  `lib/boards.mjs`).
+  `lib/boards.mjs`). Each open row has its pipeline stage (#50, `lib/pipeline-stage.mjs`),
+  and a "Running now" strip lists the agent runs in progress, both read live from GitHub
+  (`lib/github-live.ts`, cached 30 s) with `GITHUB_READ_TOKEN`, else from the labels alone.
   The start of this app becoming the pipeline's console; writing back to GitHub comes later,
   if at all.
 - A collector (a script, then a scheduled GitHub Action in this repo) pulls new runs since the

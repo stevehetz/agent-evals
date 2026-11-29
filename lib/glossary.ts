@@ -208,6 +208,12 @@ export const GLOSSARY = {
         group: 'Work',
         definition:
             'Open issues labelled needs-owner, agent-stuck or you, and open pull requests labelled needs-owner: work the agents can’t finish without the owner.'
+    },
+    pipeline_stage: {
+        term: 'Pipeline stage',
+        group: 'Work',
+        definition:
+            'Where an open issue or PR is in the agent pipeline, from its labels, its PR’s CI and the agent run going now (linked, with how long it has run): Queued, Implementing, In review, Ready to merge…'
     }
 } satisfies Record<string, Entry>;
 

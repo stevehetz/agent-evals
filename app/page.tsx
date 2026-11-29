@@ -9,13 +9,22 @@ import {
     DONE_SHOWN,
     finished_at,
     label_badges,
+    labels_of,
     pr_of,
     relative_time,
     work_groups,
     work_view
 } from '@/lib/boards.mjs';
-import { board_items, type BoardItem } from '@/lib/data';
+import { board_items, projects, type BoardItem } from '@/lib/data';
 import { parse_db_date } from '@/lib/dates.mjs';
+import { live_pipeline, type LivePipeline, type LiveRun } from '@/lib/github-live';
+import {
+    elapsed,
+    pipeline_stage,
+    runs_for,
+    STAGE_BY_AGENT,
+    STAGES
+} from '@/lib/pipeline-stage.mjs';
 
 export const metadata: Metadata = { title: 'Work · agent-console' };
 
@@ -31,6 +40,14 @@ interface Badge {
     name: string;
     tone: 'owner' | 'critical' | 'good' | 'muted';
 }
+interface Stage {
+    key: string;
+    label: string;
+    tone: string;
+    detail: string | null;
+    run: LiveRun | null;
+}
+type StageOf = (item: BoardItem) => Stage | null;
 
 function one(v: string | string[] | undefined): string {
     return (Array.isArray(v) ? v[0] : v) || '';
@@ -53,7 +70,9 @@ export default function WorkPage({ searchParams }: Props) {
             <p className="page-note">
                 Every <Term id="board">board</Term>’s items in one table, by status: what needs
                 you, In Progress, Todo (in board order) and Done (the last {DONE_DAYS} days). Read
-                hourly from GitHub; change things there.
+                hourly from GitHub, with each one’s{' '}
+                <Term id="pipeline_stage">pipeline stage</Term> and the agent runs going now read
+                live; change things there.
             </p>
             <Suspense fallback={<p className="empty">Loading boards…</p>}>
                 <Work searchParams={searchParams} />
@@ -84,6 +103,8 @@ async function Work({ searchParams }: Pick<Props, 'searchParams'>) {
     const view = board === null ? all : work_view(rows, { now, board });
     const groups = work_groups(view, { done_all }) as Group[];
     const summaries = board_summaries(all);
+    const live = await read_live(rows);
+    const stage_of = stages(rows, live);
 
     if (!all.all_boards.length) {
         return <div className="card empty">No boards with items yet.</div>;
@@ -110,6 +131,19 @@ async function Work({ searchParams }: Pick<Props, 'searchParams'>) {
                     ))}
                 </div>
             </nav>
+            {!live.enabled && (
+                <p className="live-note muted">
+                    Live runs are off (no GITHUB_READ_TOKEN): the stages come from the labels,
+                    read hourly.
+                </p>
+            )}
+            {live.enabled && live.failed.length > 0 && (
+                <p className="live-note muted">
+                    Couldn’t read {live.failed.join(', ')} from GitHub just now: its stages come
+                    from the labels.
+                </p>
+            )}
+            <RunningNow runs={live.runs} rows={rows} now={now} />
             <p className="work-summary">
                 <span className="muted">Todo · In Progress · Done:</span>
                 {summaries.map(s => (
@@ -135,7 +169,12 @@ async function Work({ searchParams }: Pick<Props, 'searchParams'>) {
                         </h2>
                     </summary>
                     {g.rows.length ? (
-                        <WorkTable rows={g.rows} done={g.key === 'done'} now={now} />
+                        <WorkTable
+                            rows={g.rows}
+                            done={g.key === 'done'}
+                            now={now}
+                            stage_of={stage_of}
+                        />
                     ) : (
                         <p className="muted">
                             {g.key === 'needs_you' ? 'Nothing waiting on you.' : 'None'}
@@ -157,14 +196,116 @@ async function Work({ searchParams }: Pick<Props, 'searchParams'>) {
     );
 }
 
-/** One group's rows: Title, Project, Labels, PR and Updated (when it closed, for Done). */
-function WorkTable({ rows, done, now }: { rows: BoardItem[]; done: boolean; now: number }) {
+/** The live runs and PRs of every repo on the boards (#50); never fails the page. */
+async function read_live(rows: BoardItem[]): Promise<LivePipeline> {
+    const repos = [...new Set(rows.map(r => r.repo).filter((r): r is string => !!r))].sort();
+    const ci: Record<string, string[]> = {};
+    try {
+        for (const p of await projects()) if (p.ci_workflow) ci[p.repo] = [p.ci_workflow];
+    } catch {
+        // without the projects, every repo's CI is `ci`
+    }
+    try {
+        return await live_pipeline(repos, ci);
+    } catch {
+        return { enabled: true, runs: [], prs: {}, failed: repos };
+    }
+}
+
+/**
+ * Each row's stage (#50): its labels (an open PR's live ones), its linked PR (live, else its
+ * own board row), that PR's CI and the runs in progress naming it.
+ */
+function stages(rows: BoardItem[], live: LivePipeline): StageOf {
+    const ref = (repo: string | null, n: number | null) => `${repo}#${n}`;
+    const pr_rows = new Map<string, BoardItem>();
+    for (const r of rows) if (r.kind === 'pr' && r.repo && r.number) pr_rows.set(ref(r.repo, r.number), r);
+    return item => {
+        const open_prs = (item.repo && live.prs[item.repo]) || {};
+        const own = item.kind === 'pr' && item.number ? open_prs[item.number] : undefined;
+        const labels = own ? own.labels : labels_of(item);
+        let pr = null;
+        let ci = own?.ci ?? null;
+        if (item.kind === 'issue' && item.pr) {
+            const fresh = open_prs[item.pr];
+            const row = pr_rows.get(ref(item.repo, item.pr));
+            pr = {
+                number: Number(item.pr),
+                state: fresh ? 'open' : item.pr_state || 'open',
+                labels: fresh ? fresh.labels : row ? labels_of(row) : []
+            };
+            ci = fresh?.ci ?? null;
+        }
+        const runs = runs_for(item, live.runs) as LiveRun[];
+        const at = { kind: item.kind, state: item.state, labels };
+        return pipeline_stage(at, { pr, ci, runs }) as Stage | null;
+    };
+}
+
+/** Every agent run in progress or queued, across the repos (#50); hidden when none is. */
+function RunningNow({ runs, rows, now }: { runs: LiveRun[]; rows: BoardItem[]; now: number }) {
+    if (!runs.length) return null;
+    const title = (repo: string, n: number | null) =>
+        n ? rows.find(r => r.repo === repo && r.number === n)?.title : undefined;
+    return (
+        <section className="card running-now" aria-label="Running now">
+            <h2>
+                Running now <span className="muted num">{runs.length}</span>
+            </h2>
+            <ul>
+                {runs.map(r => {
+                    const stage = STAGES[STAGE_BY_AGENT[r.agent as keyof typeof STAGE_BY_AGENT] as keyof typeof STAGES];
+                    const n = r.pr ?? r.issue;
+                    const url = r.pr
+                        ? `https://github.com/${r.repo}/pull/${r.pr}`
+                        : `https://github.com/${r.repo}/issues/${r.issue}`;
+                    const what = title(r.repo, r.pr) || title(r.repo, r.issue);
+                    const since = r.status === 'queued' ? 'queued' : elapsed(r.started_at, now);
+                    return (
+                        <li key={r.id}>
+                            <a href={r.url} className="label tone-running" title="The run on GitHub">
+                                <span className="dot" aria-hidden="true" />
+                                {stage?.label ?? r.agent}
+                                {since && ` · ${since}`}
+                            </a>
+                            <span className="muted">{r.repo.split('/')[1]}</span>
+                            {n ? (
+                                <a href={url} className="num">
+                                    #{n}
+                                </a>
+                            ) : (
+                                <span className="muted">({r.agent}, no issue named)</span>
+                            )}
+                            {what && <span>{what}</span>}
+                        </li>
+                    );
+                })}
+            </ul>
+        </section>
+    );
+}
+
+/** One group's rows: Title, Project, Pipeline, Labels, PR and Updated (Closed, for Done). */
+function WorkTable({
+    rows,
+    done,
+    now,
+    stage_of
+}: {
+    rows: BoardItem[];
+    done: boolean;
+    now: number;
+    stage_of: StageOf;
+}) {
     return (
         <table className="work-table">
             <thead>
                 <tr>
                     <th className="c-title">Title</th>
                     <th className="c-project">Project</th>
+                    <th className="c-stage wide">
+                        <Term id="pipeline_stage">Pipeline</Term>
+                    </th>
                     <th className="c-labels wide">Labels</th>
                     <th className="c-pr wide">PR</th>
                     <th className="c-updated wide">{done ? 'Closed' : 'Updated'}</th>
@@ -172,14 +313,30 @@ function WorkTable({ rows, done, now }: { rows: BoardItem[]; done: boolean; now:
             </thead>
             <tbody>
                 {rows.map(item => (
-                    <Row key={item.item_id} item={item} done={done} now={now} />
+                    <Row
+                        key={item.item_id}
+                        item={item}
+                        done={done}
+                        now={now}
+                        stage={stage_of(item)}
+                    />
                 ))}
             </tbody>
         </table>
     );
 }
 
-function Row({ item, done, now }: { item: BoardItem; done: boolean; now: number }) {
+function Row({
+    item,
+    done,
+    now,
+    stage
+}: {
+    item: BoardItem;
+    done: boolean;
+    now: number;
+    stage: Stage | null;
+}) {
     const ref = item.repo && item.number ? `${item.repo.split('/')[1]}#${item.number}` : 'draft';
     const badges = label_badges(item) as Badge[];
     const pr = pr_of(item);
@@ -187,6 +344,7 @@ function Row({ item, done, now }: { item: BoardItem; done: boolean; now: number 
     const iso = Number.isFinite(when) ? new Date(when).toISOString() : undefined;
     const labels = badges.length ? <Labels badges={badges} /> : null;
     const pr_link = pr ? <PrLink pr={pr} /> : null;
+    const badge = stage ? <StageBadge stage={stage} now={now} /> : null;
     return (
         <tr>
             <td className="c-title">
@@ -194,8 +352,9 @@ function Row({ item, done, now }: { item: BoardItem; done: boolean; now: number 
                     {item.url ? <a href={item.url}>{item.title}</a> : item.title}{' '}
                     <span className="work-ref num">{ref}</span>
                 </div>
-                {(labels || pr_link) && (
+                {(labels || pr_link || badge) && (
                     <div className="work-sub">
+                        {badge}
                         {labels}
                         {pr_link}
                     </div>
@@ -204,12 +363,35 @@ function Row({ item, done, now }: { item: BoardItem; done: boolean; now: number 
             <td className="c-project">
                 {item.board_title || <span className="muted">{item.repo}</span>}
             </td>
+            <td className="c-stage wide">{badge}</td>
             <td className="c-labels wide">{labels}</td>
             <td className="c-pr wide">{pr_link}</td>
             <td className="c-updated wide muted">
                 <time dateTime={iso}>{relative_time(when, now)}</time>
             </td>
         </tr>
+    );
+}
+
+/** A stage as a badge; while a run is going, linked to it with how long it has run. */
+function StageBadge({ stage, now }: { stage: Stage; now: number }) {
+    const run = stage.run;
+    const since = run ? (run.status === 'queued' ? 'queued' : elapsed(run.started_at, now)) : null;
+    const cls = `label tone-${stage.tone}`;
+    const text = (
+        <>
+            {stage.tone !== 'muted' && <span className="dot" aria-hidden="true" />}
+            {stage.label}
+            {since && ` · ${since}`}
+            {stage.detail && <span className="stage-detail">{stage.detail}</span>}
+        </>
+    );
+    return run ? (
+        <a href={run.url} className={cls} title="The run on GitHub">
+            {text}
+        </a>
+    ) : (
+        <span className={cls}>{text}</span>
     );
 }
 

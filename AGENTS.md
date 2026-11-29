@@ -75,6 +75,24 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   table grouped Needs you / In Progress / Todo / Done (an item in Needs you isn't repeated;
   Done newest first, 10 rows unless `?done=all`), labels coloured by `label_tone`. It's read-only
   (owner's call, 2026-11-29); this app is meant to become the pipeline's console.
+- **Pipeline stage and Running now** (#50, `lib/pipeline-stage.mjs`, the one place for the
+  rules): every open Work row gets one stage (closed and merged rows none). In order: an agent
+  run in progress naming it (the newest: implement → Implementing, review → In review, revise
+  → Revising, repair → Fixing CI, resolve → Resolving conflicts; the badge links the run and
+  says how long it has run); `hold`, `needs-owner` or `agent-stuck` on it or its open PR →
+  Waiting on owner (saying which); an open PR (the row, or an issue's linked PR): CI failed →
+  Fixing CI, `review-changes` → Revising, `review-ok` with CI passed (or unknown) → Ready to
+  merge, else In review; an open issue whose PR merged → Merged; labelled `agent` → Queued;
+  else Not started. `lib/github-live.ts` reads it live, cached 30 s (`cacheLife`): per repo on
+  the boards, the `in_progress` and `queued` workflow runs, the recent runs (for each PR's
+  newest CI run, the project's `ci_workflow` or `ci`) and the open PRs (labels, head branch).
+  A run names its PR by its PR list or its head branch, and its issue by a `<issue>-<slug>`
+  branch or, for implement (dispatched on `main`), `#N` in its title. The "Running now" strip
+  above the table lists every such run (hidden when none). It needs **`GITHUB_READ_TOKEN`**
+  (server-only, in Vercel's Production and Preview env vars): a fine-grained token with read
+  access to Actions, Issues, Pull requests and Metadata on the pipeline repos. Without it the
+  page says live runs are off and the stages come from the hourly labels; a repo GitHub won't
+  read is named and falls back the same way.
 - **The bridge** (#43, `bridge/`, read `bridge/README.md`): a small Node service on the owner's
   Mac mini that runs `claude -p` (the owner's Claude subscription) for the **Plan with Claude**
   panel (#44), reachable only over the owner's Tailscale (`tailscale serve`, port 8443) and
@@ -87,7 +105,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
-  `durations.mjs`, `judges.mjs`, `eval-stats.mjs` and `evals-nav.mjs` are pure (a
+  `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs` and `pipeline-stage.mjs` are pure (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
   trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
   and the slowest items; a merged PR and what followed it → its escape, and work items → the
@@ -145,8 +163,9 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   different account, Dirty Devices LLC). Vercel's GitHub integration deploys `main` to
   production and every PR to a preview (its own URL, behind Vercel's login). Env vars in the
   project (Production and Preview): `INVOKEDB_API_KEY`, a **read-only** key for all tables
-  (`agent-evals-vercel`; the read-write key stays in `.env.local` for the collector), and
-  `INVOKEDB_BASE`. Nothing in the repo configures Vercel; a new env var is added in the
+  (`agent-evals-vercel`; the read-write key stays in `.env.local` for the collector),
+  `INVOKEDB_BASE`, and `GITHUB_READ_TOKEN` (#50: read-only GitHub for the Work page's live
+  stages; optional, never `NEXT_PUBLIC_*`). Nothing in the repo configures Vercel; a new env var is added in the
   project's settings, then redeployed.
 - **Dates read back from InvokeDB** are ISO 8601 UTC with milliseconds since
   stevehetzl/invokedb#365 (2026-11-28). Before that they were `YYYY-MM-DD hh:mm:SS A`, UTC, to
