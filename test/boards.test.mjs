@@ -1,0 +1,284 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+    board_item_row,
+    column_of,
+    diff_rows,
+    linked_pr,
+    needs_owner_pr_row,
+    needs_you,
+    work_view
+} from '../lib/boards.mjs';
+
+const BOARD = { number: 2, title: 'agent-evals' };
+const NOW = Date.parse('2026-11-29T12:00:00Z');
+
+function issue_node(over = {}) {
+    return {
+        id: 'PVTI_1',
+        updatedAt: '2026-11-28T10:00:00Z',
+        fieldValueByName: { name: 'Todo' },
+        content: {
+            __typename: 'Issue',
+            number: 11,
+            title: 'Add projects',
+            state: 'OPEN',
+            url: 'https://github.com/stevehetzl/agent-evals/issues/11',
+            closedAt: null,
+            updatedAt: '2026-11-28T09:00:00Z',
+            repository: { nameWithOwner: 'stevehetzl/agent-evals' },
+            labels: { nodes: [{ name: 'enhancement' }, { name: 'agent' }] },
+            assignees: { nodes: [{ login: 'stevehetzl' }] },
+            closedByPullRequestsReferences: { nodes: [] },
+            ...over
+        }
+    };
+}
+
+/** A row as the collector would store it, with the fields a test cares about. */
+function row(over = {}) {
+    return {
+        item_id: 'PVTI_x',
+        board: 2,
+        board_title: 'agent-evals',
+        position: 0,
+        kind: 'issue',
+        repo: 'stevehetzl/agent-evals',
+        number: 1,
+        title: 'An issue',
+        url: 'https://github.com/stevehetzl/agent-evals/issues/1',
+        state: 'open',
+        status: 'Todo',
+        labels: null,
+        assignees: null,
+        pr: null,
+        pr_state: null,
+        updated_at: '2026-11-28T10:00:00Z',
+        closed_at: null,
+        ...over
+    };
+}
+
+test('board_item_row turns an issue on a board into a row', () => {
+    const r = board_item_row(BOARD, issue_node(), 3);
+    assert.deepEqual(r, {
+        item_id: 'PVTI_1',
+        board: 2,
+        board_title: 'agent-evals',
+        position: 3,
+        kind: 'issue',
+        repo: 'stevehetzl/agent-evals',
+        number: 11,
+        title: 'Add projects',
+        url: 'https://github.com/stevehetzl/agent-evals/issues/11',
+        state: 'open',
+        status: 'Todo',
+        labels: 'enhancement, agent',
+        assignees: 'stevehetzl',
+        pr: null,
+        pr_state: null,
+        updated_at: '2026-11-28T10:00:00Z',
+        closed_at: null
+    });
+});
+
+test('board_item_row keeps the linked PR, closed state, PRs and draft issues', () => {
+    const closed = board_item_row(
+        BOARD,
+        issue_node({
+            state: 'CLOSED',
+            closedAt: '2026-11-28T13:42:26Z',
+            closedByPullRequestsReferences: { nodes: [{ number: 12, state: 'MERGED' }] }
+        }),
+        0
+    );
+    assert.equal(closed.state, 'closed');
+    assert.equal(closed.closed_at, '2026-11-28T13:42:26Z');
+    assert.deepEqual([closed.pr, closed.pr_state], [12, 'merged']);
+
+    const pr = board_item_row(
+        BOARD,
+        { id: 'PVTI_2', content: { __typename: 'PullRequest', number: 5, title: 'A PR', state: 'MERGED' } },
+        1
+    );
+    assert.deepEqual([pr.kind, pr.state, pr.pr, pr.labels], ['pr', 'merged', null, null]);
+
+    const draft = board_item_row(
+        BOARD,
+        { id: 'PVTI_3', fieldValueByName: null, content: { __typename: 'DraftIssue', title: 'Idea' } },
+        2
+    );
+    assert.deepEqual(
+        [draft.kind, draft.state, draft.number, draft.repo, draft.status, draft.title],
+        ['draft', 'open', null, null, null, 'Idea']
+    );
+});
+
+test('linked_pr prefers an open PR, then a merged one', () => {
+    assert.equal(linked_pr([]), null);
+    assert.equal(linked_pr(undefined), null);
+    assert.equal(
+        linked_pr([
+            { number: 1, state: 'CLOSED' },
+            { number: 2, state: 'MERGED' },
+            { number: 3, state: 'OPEN' }
+        ]).number,
+        3
+    );
+    assert.equal(
+        linked_pr([
+            { number: 1, state: 'CLOSED' },
+            { number: 2, state: 'MERGED' }
+        ]).number,
+        2
+    );
+    assert.equal(linked_pr([{ number: 1, state: 'CLOSED' }]).number, 1);
+});
+
+test('needs_owner_pr_row has no board and a stable id', () => {
+    const r = needs_owner_pr_row({
+        number: 430,
+        title: 'Say /db',
+        url: 'https://github.com/stevehetzl/invokedb/pull/430',
+        updatedAt: '2026-11-29T11:38:40Z',
+        repository: { nameWithOwner: 'stevehetzl/invokedb' },
+        labels: { nodes: [{ name: 'review-ok' }, { name: 'needs-owner' }] }
+    });
+    assert.equal(r.item_id, 'pr:stevehetzl/invokedb#430');
+    assert.equal(r.board, null);
+    assert.equal(r.kind, 'pr');
+    assert.equal(r.labels, 'review-ok, needs-owner');
+    assert.ok(needs_you(r));
+});
+
+test('column_of: closed is Done whatever the Status; Status decides the rest', () => {
+    assert.equal(column_of(row({ state: 'closed', status: 'Todo' })), 'done');
+    assert.equal(column_of(row({ state: 'merged', status: null })), 'done');
+    assert.equal(column_of(row({ status: 'Done' })), 'done');
+    assert.equal(column_of(row({ status: 'In Progress' })), 'in_progress');
+    assert.equal(column_of(row({ status: 'In review' })), 'in_progress');
+    assert.equal(column_of(row({ status: 'Todo' })), 'todo');
+    assert.equal(column_of(row({ status: 'Backlog' })), 'todo');
+    assert.equal(column_of(row({ status: null })), 'todo');
+});
+
+test('needs_you: an open item with needs-owner, agent-stuck or you', () => {
+    assert.ok(needs_you(row({ labels: 'agent, agent-stuck' })));
+    assert.ok(needs_you(row({ labels: 'you' })));
+    assert.ok(needs_you(row({ labels: 'needs-owner' })));
+    assert.ok(!needs_you(row({ labels: 'agent, review-ok' })));
+    assert.ok(!needs_you(row({ labels: null })));
+    assert.ok(!needs_you(row({ labels: 'you', state: 'closed' })));
+    // A label is a whole name, not a part of one
+    assert.ok(!needs_you(row({ labels: 'young' })));
+});
+
+test('work_view groups each board into columns, in board order, Done newest first', () => {
+    const rows = [
+        row({ item_id: 'a', position: 2, number: 1 }),
+        row({ item_id: 'b', position: 0, number: 2 }),
+        row({ item_id: 'c', position: 1, number: 3, status: 'In Progress' }),
+        row({ item_id: 'd', position: 3, number: 4, state: 'closed', closed_at: '2026-11-27T00:00:00Z' }),
+        row({ item_id: 'e', position: 4, number: 5, state: 'closed', closed_at: '2026-11-28T00:00:00Z' }),
+        // Done too long ago: counted, not shown
+        row({ item_id: 'f', position: 5, number: 6, state: 'closed', closed_at: '2026-10-01T00:00:00Z' }),
+        row({ item_id: 'g', board: 1, board_title: 'InvokeDB', repo: 'stevehetzl/invokedb', number: 9 })
+    ];
+    const v = work_view(rows, { now: NOW });
+    assert.deepEqual(
+        v.boards.map(b => b.title),
+        ['InvokeDB', 'agent-evals']
+    );
+    const evals = v.boards[1];
+    assert.deepEqual(evals.columns.todo.map(r => r.item_id), ['b', 'a']);
+    assert.deepEqual(evals.columns.in_progress.map(r => r.item_id), ['c']);
+    assert.deepEqual(evals.columns.done.map(r => r.item_id), ['e', 'd']);
+    assert.equal(evals.older_done, 1);
+    assert.deepEqual(evals.repos, ['stevehetzl/agent-evals']);
+    assert.deepEqual(v.counts, { todo: 3, in_progress: 1, done: 2 });
+    assert.deepEqual(v.all_boards, [
+        { board: 1, title: 'InvokeDB' },
+        { board: 2, title: 'agent-evals' }
+    ]);
+});
+
+test('work_view: an open item with Status Done counts from its last update', () => {
+    const v = work_view(
+        [
+            row({ item_id: 'a', status: 'Done', updated_at: '2026-11-28T00:00:00Z' }),
+            row({ item_id: 'b', status: 'Done', updated_at: '2026-09-01T00:00:00Z' })
+        ],
+        { now: NOW }
+    );
+    assert.deepEqual(v.boards[0].columns.done.map(r => r.item_id), ['a']);
+    assert.equal(v.boards[0].older_done, 1);
+});
+
+test('work_view: one board, and Needs you once per issue, PRs without a board included', () => {
+    const rows = [
+        row({ item_id: 'a', labels: 'agent-stuck', updated_at: '2026-11-28T00:00:00Z' }),
+        // The same issue on a second board: listed once
+        row({ item_id: 'a2', board: 3, board_title: 'other', labels: 'agent-stuck' }),
+        row({ item_id: 'b', board: 1, board_title: 'InvokeDB', repo: 'stevehetzl/invokedb', number: 7, labels: 'you', updated_at: '2026-11-27T00:00:00Z' }),
+        row({
+            item_id: 'pr:stevehetzl/invokedb#430',
+            board: null,
+            board_title: null,
+            kind: 'pr',
+            repo: 'stevehetzl/invokedb',
+            number: 430,
+            labels: 'needs-owner',
+            updated_at: '2026-11-29T11:00:00Z'
+        })
+    ];
+    const all = work_view(rows, { now: NOW });
+    assert.deepEqual(all.needs_you.map(r => r.item_id), ['pr:stevehetzl/invokedb#430', 'a', 'b']);
+
+    const one = work_view(rows, { now: NOW, board: 1 });
+    assert.deepEqual(one.boards.map(b => b.board), [1]);
+    assert.deepEqual(one.needs_you.map(r => r.item_id), ['pr:stevehetzl/invokedb#430', 'b']);
+    // Every board is still listed for the filter
+    assert.equal(one.all_boards.length, 3);
+});
+
+test('diff_rows inserts new items, updates only changed fields and deletes removed ones', () => {
+    const stored = [
+        { _id: '1', ...row({ item_id: 'a', status: 'Todo' }) },
+        { _id: '2', ...row({ item_id: 'b' }) },
+        { _id: '3', ...row({ item_id: 'gone' }) },
+        // The same item stored twice: the second copy goes
+        { _id: '4', ...row({ item_id: 'b' }) }
+    ];
+    const fresh = [
+        row({ item_id: 'a', status: 'In Progress', labels: 'agent' }),
+        row({ item_id: 'b' }),
+        row({ item_id: 'new' })
+    ];
+    const d = diff_rows(stored, fresh);
+    assert.deepEqual(d.insert.map(r => r.item_id), ['new']);
+    assert.deepEqual(d.update, [{ _id: '1', status: 'In Progress', labels: 'agent' }]);
+    assert.deepEqual(d.remove.sort(), ['3', '4']);
+});
+
+test('diff_rows: InvokeDB date and number forms, and empty values, are not changes', () => {
+    const stored = [
+        {
+            _id: '1',
+            ...row({
+                item_id: 'a',
+                position: '0',
+                board: '2',
+                // The old InvokeDB date form, to the minute
+                updated_at: '2026-11-28 10:00:00 AM',
+                labels: '',
+                closed_at: undefined
+            })
+        }
+    ];
+    const fresh = [row({ item_id: 'a', updated_at: '2026-11-28T10:00:31Z', labels: null })];
+    assert.deepEqual(diff_rows(stored, fresh), { insert: [], update: [], remove: [] });
+
+    // A value that became empty is cleared
+    const cleared = diff_rows([{ _id: '1', ...row({ item_id: 'a', labels: 'you' }) }], [row({ item_id: 'a' })]);
+    assert.deepEqual(cleared.update, [{ _id: '1', labels: null }]);
+});

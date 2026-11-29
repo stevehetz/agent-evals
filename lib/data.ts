@@ -161,6 +161,34 @@ export async function labels(project: string): Promise<Label[]> {
     return (await db().query_all(TABLE.labels, { filters: [in_project(project)] })) as Label[];
 }
 
+export interface BoardItem {
+    _id: string;
+    item_id: string;
+    board: number | null;
+    board_title: string | null;
+    position: number | null;
+    kind: 'issue' | 'pr' | 'draft';
+    repo: string | null;
+    number: number | null;
+    title: string;
+    url: string | null;
+    state: string;
+    status: string | null;
+    labels: string | null;
+    assignees: string | null;
+    pr: number | null;
+    pr_state: string | null;
+    updated_at: string | null;
+    closed_at: string | null;
+}
+
+/** Every item on the owner's boards, for the Work page (#30; not per project; cached a few minutes). */
+export async function board_items(): Promise<BoardItem[]> {
+    'use cache';
+    cacheLife('minutes');
+    return (await db().query_all(TABLE.board_items)) as BoardItem[];
+}
+
 /** One page of a project's runs, newest first. */
 export async function runs_page(
     project: string,

@@ -37,6 +37,7 @@ and date columns), so the schema is code. Relations are plain id columns (`run_i
 | `eval_cases`   | case in a dataset                     | `case_id`, `dataset`, `input`, `expected`, `tags`                                                                                                                                                                    |
 | `eval_results` | (case or work item) × judge           | `result_id`, `subject` (case id or PR), `judge`, `score`, `passed`, `reasoning`, `judge_model`, `judged_at`, `cost_usd`                                                                                              |
 | `judges`       | rubric                                | `judge`, `version`, `rubric`, `model`, `scale`                                                                                                                                                                       |
+| `board_items`  | item on one of the owner's boards     | `item_id`, `board`, `board_title`, `position`, `kind` (issue, pr, draft), `repo`, `number`, `title`, `url`, `state`, `status`, `labels`, `assignees`, `pr`, `pr_state`, `updated_at`, `closed_at` (#30)             |
 
 ## Time to signal
 
@@ -80,6 +81,10 @@ stricter or looser. Rules in `lib/judges.mjs`; the page is `/p/<project>/evals`.
 - Readable without the jargon (#27): each project page opens with one line on what it answers,
   terms carry a tooltip with their definition, and `/about` (How to read this) explains the
   data and renders the glossary. Every definition lives in `lib/glossary.ts`.
+- **Work** (`/work`, #30, read-only): every board of the owner (one per repo) in Todo / In
+  Progress / Done, and what needs the owner, from `board_items` (rules in `lib/boards.mjs`).
+  The start of this app becoming the pipeline's console; writing back to GitHub comes later,
+  if at all.
 - A collector (a script, then a scheduled GitHub Action in this repo) pulls new runs since the
   last one, idempotent on `run_id`.
 - Later: a tracing SDK (`POST /api/traces`) for other agents; an InvokeDB webhook on

@@ -775,3 +775,58 @@ button.term:focus-visible {
         margin-bottom: 8px;
     }
 }
+
+/* Work (#30): every board in one view */
+.seg.wrap {
+    flex-wrap: wrap;
+}
+.work-columns {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+@media (max-width: 800px) {
+    .work-columns {
+        grid-template-columns: 1fr;
+    }
+}
+.work-column h3 {
+    font-size: 14px;
+    margin: 0 0 8px;
+}
+.work-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.work-list li {
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+}
+.work-list li:first-child {
+    border-top: none;
+}
+.work-title {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+.work-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin-top: 2px;
+    color: var(--ink-2);
+    font-size: 12px;
+}
+.label {
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0 7px;
+    color: var(--ink);
+}
+.work-column details summary {
+    cursor: pointer;
+    color: var(--ink-2);
+    font-size: 13px;
+    padding: 6px 0;
+}
