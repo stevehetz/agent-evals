@@ -1,5 +1,6 @@
 # The agent works one issue end to end (stevehetzl/agent-pipeline's implement workflow).
 name: Implement
+run-name: 'Implement #${{ inputs.issue }}'
 
 on:
   workflow_dispatch:

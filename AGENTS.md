@@ -68,7 +68,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   (#52, owner's call 2026-11-29: the boards aren't stored, there's no `board_items` table and
   the collector doesn't touch boards). `lib/boards-fetch.mjs` `fetch_board_items(gh, owners)`
   reads every open Project board of the projects' repo owners (else `OWNER_LOGIN`), in board
-  order, plus their open PRs labelled `needs-owner`, as the rows `board_item_row` /
+  order, plus their open PRs labelled `needs-owner` or `hold`, as the rows `board_item_row` /
   `needs_owner_pr_row` make; `lib/data.ts` `board_items(owners)` calls it on the server with
   **`GITHUB_READ_TOKEN`** (below, shared with #50), `'use cache'` + `cacheLife` 30 s
   (`stale`/`revalidate` 30, `expire` 300), so a burst of loads makes one set of GitHub calls.
@@ -78,7 +78,11 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   "Updated <n>s ago" (when GitHub was read), has a Refresh button (`router.refresh()`) and
   refreshes by itself every 60 s while the tab is visible. Columns: closed/merged or a Status
   naming done → Done (shown for 14 days), a Status naming progress → In Progress, else Todo.
-  Needs you: open items labelled `needs-owner`, `agent-stuck` or `you`. The page (#36) is one
+  Needs you: open items labelled `needs-owner`, `agent-stuck` or `you`, and open PRs labelled
+  `hold` (#65). Each PR there labelled `needs-owner` or `hold` shows, in place of its stage,
+  where it stands (`owner_pr_state`, from its live labels and CI): CI failed → Checks failing,
+  `review-changes` → Changes requested, `review-ok` with CI passed (or unknown) → Ready to
+  merge, else In review; Ready to merge sorts first. The page (#36) is one
   table grouped Needs you / In Progress / Todo / Done (an item in Needs you isn't repeated;
   Done newest first, 10 rows unless `?done=all`), labels coloured by `label_tone`. It's read-only
   (owner's call, 2026-11-29); this app is meant to become the pipeline's console.

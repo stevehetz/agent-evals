@@ -115,7 +115,7 @@ test('fetch_board_items adds each owner\'s open PRs labelled needs-owner, with n
     assert.equal(prs[0].item_id, 'pr:stevehetzl/invokedb#430');
     assert.equal(prs[0].labels, 'needs-owner');
     const search = gh.calls.find(c => c.query === NEEDS_OWNER_QUERY);
-    assert.match(search.vars.q, /label:needs-owner user:stevehetzl/);
+    assert.match(search.vars.q, /label:needs-owner,hold user:stevehetzl/);
 });
 
 test('fetch_board_items throws when the token can\'t read the boards, or GitHub fails', async () => {

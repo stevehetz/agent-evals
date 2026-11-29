@@ -45,7 +45,8 @@ npm run dev        # http://localhost:3000
 
 - **Work** (`/`, the home page, #30): every one of the owner's Project boards in one view, read-only:
   one table like GitHub's table view, grouped (collapsibly) into **Needs you** (issues labelled
-  `needs-owner`, `agent-stuck` or `you`, and open PRs labelled `needs-owner`), In Progress,
+  `needs-owner`, `agent-stuck` or `you`, and open PRs labelled `needs-owner` or `hold`, each
+  marked Ready to merge, In review, Changes requested or Checks failing, ready ones first), In Progress,
   Todo (by board, in board order) and Done (the last 14 days, the 10 newest unless "Show all"),
   with each item's project, pipeline stage, labels, PR and last update; filterable by board,
   with each board's counts above it. A **Running now** strip above it lists the agent runs in
@@ -136,9 +137,9 @@ PR label, every PR with that label a `work_items` row with its time-to-signal ti
 
 The collector doesn't read the Project boards: the Work page reads them live from GitHub
 (#52, `lib/boards-fetch.mjs`), every open board of the projects' owners in board order plus
-their open PRs labelled `needs-owner`, cached 30 s, with the server-only `GITHUB_READ_TOKEN`
-(a classic token with `repo` and `read:project`, in Vercel's env vars). Without it Work says
-so and the rest of the site works as before.
+their open PRs labelled `needs-owner` or `hold`, cached 30 s, with the server-only
+`GITHUB_READ_TOKEN` (a classic token with `repo` and `read:project`, in Vercel's env vars).
+Without it Work says so and the rest of the site works as before.
 
 **Every hour**, `.github/workflows/collect.yml` runs the same collector in GitHub Actions (also
 by hand: Actions → Collect → Run workflow, optionally for one project). It needs the repo
