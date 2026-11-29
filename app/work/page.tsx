@@ -3,14 +3,22 @@ import Link from 'next/link';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { Term } from '@/components/term';
-import { AGENT_LABELS, COLUMNS, DONE_DAYS, labels_of, work_view } from '@/lib/boards.mjs';
+import {
+    AGENT_LABELS,
+    board_url,
+    COLUMNS,
+    DONE_DAYS,
+    finished_at,
+    labels_of,
+    relative_time,
+    work_view
+} from '@/lib/boards.mjs';
 import { board_items, type BoardItem } from '@/lib/data';
-import { when } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Work · agent-console' };
 
-/** Done items shown per board before the rest fold away. */
-const DONE_SHOWN = 10;
+/** Done items shown per board; the rest are a link to the board on GitHub. */
+const DONE_SHOWN = 5;
 
 type Props = PageProps<'/work'>;
 type ColumnKey = 'todo' | 'in_progress' | 'done';
@@ -59,8 +67,9 @@ async function Work({ searchParams }: Pick<Props, 'searchParams'>) {
     }
     const wanted = Number(one(query.board));
     const all = work_view(rows);
+    const now = all.now;
     const board = all.all_boards.some(b => b.board === wanted) ? wanted : null;
-    const view = board === null ? all : work_view(rows, { board });
+    const view = board === null ? all : work_view(rows, { now, board });
     const boards = view.boards as Board[];
     const needs = view.needs_you as BoardItem[];
 
@@ -114,7 +123,9 @@ async function Work({ searchParams }: Pick<Props, 'searchParams'>) {
                             const key = c.key as ColumnKey;
                             const items = b.columns[key];
                             const shown = key === 'done' ? items.slice(0, DONE_SHOWN) : items;
-                            const rest = key === 'done' ? items.slice(DONE_SHOWN) : [];
+                            const more = items.length - shown.length;
+                            const url = more > 0 ? board_url(b) : null;
+                            const more_text = `${more} more done in the last ${DONE_DAYS} days`;
                             return (
                                 <div key={key} className="work-column">
                                     <h3>
@@ -122,22 +133,25 @@ async function Work({ searchParams }: Pick<Props, 'searchParams'>) {
                                     </h3>
                                     {items.length ? (
                                         <ul className="work-list">
-                                            {shown.map(item => (
-                                                <Item key={item.item_id} item={item} />
-                                            ))}
+                                            {shown.map(item =>
+                                                key === 'done' ? (
+                                                    <DoneItem
+                                                        key={item.item_id}
+                                                        item={item}
+                                                        now={now}
+                                                    />
+                                                ) : (
+                                                    <Item key={item.item_id} item={item} />
+                                                )
+                                            )}
                                         </ul>
                                     ) : (
                                         <p className="muted">None</p>
                                     )}
-                                    {rest.length > 0 && (
-                                        <details>
-                                            <summary>{rest.length} more</summary>
-                                            <ul className="work-list">
-                                                {rest.map(item => (
-                                                    <Item key={item.item_id} item={item} />
-                                                ))}
-                                            </ul>
-                                        </details>
+                                    {more > 0 && (
+                                        <p className="work-more">
+                                            {url ? <a href={url}>{more_text}</a> : more_text}
+                                        </p>
                                     )}
                                 </div>
                             );
@@ -154,7 +168,6 @@ function Item({ item, show_board = false }: { item: BoardItem; show_board?: bool
     const repo = item.repo ? item.repo.split('/')[1] : null;
     const ref = repo && item.number ? `${repo}#${item.number}` : 'draft';
     const badges = labels_of(item).filter((l: string) => AGENT_LABELS.includes(l));
-    const done = item.state !== 'open';
     return (
         <li>
             <div className="work-title">
@@ -176,7 +189,32 @@ function Item({ item, show_board = false }: { item: BoardItem; show_board?: bool
                     </span>
                 ))}
                 {item.assignees && <span>{item.assignees}</span>}
-                {done && item.closed_at && <span>{when(item.closed_at)} UTC</span>}
+            </div>
+        </li>
+    );
+}
+
+/** A finished item in two lines: its title, then where it is, its PR and when it finished. */
+function DoneItem({ item, now }: { item: BoardItem; now: number }) {
+    const repo = item.repo ? item.repo.split('/')[1] : null;
+    const ref = repo && item.number ? `${repo}#${item.number}` : 'draft';
+    const finished = finished_at(item);
+    const iso = Number.isFinite(finished) ? new Date(finished).toISOString() : undefined;
+    return (
+        <li>
+            <div className="work-title">
+                {item.url ? <a href={item.url}>{item.title}</a> : item.title}
+            </div>
+            <div className="work-meta-line">
+                <span className="num">{ref}</span>
+                {item.pr && item.repo && (
+                    <>
+                        {' · '}
+                        <a href={`https://github.com/${item.repo}/pull/${item.pr}`}>PR #{item.pr}</a>
+                    </>
+                )}
+                {' · '}
+                <time dateTime={iso}>{relative_time(finished, now)}</time>
             </div>
         </li>
     );

@@ -824,9 +824,15 @@ button.term:focus-visible {
     padding: 0 7px;
     color: var(--ink);
 }
-.work-column details summary {
-    cursor: pointer;
+.work-meta-line {
+    margin-top: 2px;
     color: var(--ink-2);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.work-more {
+    margin: 6px 0 0;
     font-size: 13px;
-    padding: 6px 0;
 }
