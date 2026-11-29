@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { Outcome } from '@/components/outcome';
+import { Term } from '@/components/term';
 import { project as get_project, runs_page, type RunFilters } from '@/lib/data';
 import { agent_color, duration, money, project_path, repo_url, when } from '@/lib/format';
 
@@ -16,9 +17,14 @@ function one(v: string | string[] | undefined): string {
 
 export default function RunsPage({ params, searchParams }: Props) {
     return (
-        <Suspense fallback={<p className="empty">Loading runs…</p>}>
-            <Runs params={params} searchParams={searchParams} />
-        </Suspense>
+        <>
+            <p className="page-note">
+                What each agent job was for and how it ended; open one for its trace.
+            </p>
+            <Suspense fallback={<p className="empty">Loading runs…</p>}>
+                <Runs params={params} searchParams={searchParams} />
+            </Suspense>
+        </>
     );
 }
 
@@ -87,12 +93,20 @@ async function Runs({ params, searchParams }: Props) {
                             <thead>
                                 <tr>
                                     <th>Started</th>
-                                    <th>Agent</th>
+                                    <th>
+                                        <Term id="agent" />
+                                    </th>
                                     <th>PR</th>
                                     <th>Issue</th>
-                                    <th>Outcome</th>
-                                    <th className="r">Turns</th>
-                                    <th className="r">Cost</th>
+                                    <th>
+                                        <Term id="outcome" />
+                                    </th>
+                                    <th className="r">
+                                        <Term id="turns" />
+                                    </th>
+                                    <th className="r">
+                                        <Term id="cost" />
+                                    </th>
                                     <th className="r">Duration</th>
                                 </tr>
                             </thead>

@@ -86,7 +86,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   side by side from the PR's opening, so both are timed from it and the merge from the later;
   below it the escape rate per day or week of the merge, and the escapes with their evidence),
   `/p/<project>/evals` (#5: each judge's pass rate, its agreement with the hand labels, pass
-  rates by week of the merge, the failed judgments with their reasoning). Every read in `lib/data.ts` filters on the project, and a run
+  rates by week of the merge, the failed judgments with their reasoning), and `/about` (How to
+  read this: the data's source, the glossary, adding a project). Every read in `lib/data.ts` filters on the project, and a run
   of another project reads as not found. `next.config.ts` redirects the pre-#11 `/runs` URLs to
   InvokeDB's.
 - Look: colours are tokens in `app/globals.css` (light, and dark from the device or
@@ -95,6 +96,13 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   one by their place in the project's `agent_workflows`), outcomes use the
   status colours with their word. Charts are hand-drawn SVG (`components/bar-chart.tsx`, hover
   tooltip, a table view), no chart library. Works at phone width.
+- **Terms** (#27): `lib/glossary.ts` is the one place the app's terms are defined (a sentence
+  or two each; Cost is the API-equivalent price Claude Code reports, not a subscription bill).
+  `<Term id>` (`components/term.tsx`) marks a term with a dotted underline and shows its
+  definition on hover, focus or tap; use it where a term first appears on a page (tile labels,
+  table headers, chart titles), and `/about` renders the whole glossary. A new term shown in
+  the app gets an entry there, not an inline explanation. Each project page opens with one
+  `page-note` line saying what it answers.
 - CI (`.github/workflows/ci.yml`): lint, typecheck (`next typegen && tsc`), tests and build on
   every PR and push to `main`.
 - **Hosting: Vercel**, live at https://agent-evals-app.vercel.app (`agent-evals.vercel.app` is

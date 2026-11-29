@@ -5,6 +5,8 @@ import { Suspense } from 'react';
 import { BarChart, type BarDay } from '@/components/bar-chart';
 import { GapChart, MEDIAN_COLOR, P90_COLOR, type GapPoint } from '@/components/gap-chart';
 import { Outcome } from '@/components/outcome';
+import { Term } from '@/components/term';
+import { GLOSSARY, type TermKey } from '@/lib/glossary';
 import { project as get_project, work_items, type WorkItem } from '@/lib/data';
 import { escape_rate } from '@/lib/escapes.mjs';
 import { day_label, percent, project_path, repo_url, short_duration, when } from '@/lib/format';
@@ -21,9 +23,16 @@ type Props = PageProps<'/p/[project]/signal'>;
 
 export default function SignalPage({ params, searchParams }: Props) {
     return (
-        <Suspense fallback={<p className="empty">Loading work items…</p>}>
-            <Signal params={params} searchParams={searchParams} />
-        </Suspense>
+        <>
+            <p className="page-note">
+                How long an agent&apos;s change takes from its issue to proven in production (
+                <Term id="time_to_signal">time to signal</Term>), which step slows it, and how
+                many merges needed fixing afterwards.
+            </p>
+            <Suspense fallback={<p className="empty">Loading work items…</p>}>
+                <Signal params={params} searchParams={searchParams} />
+            </Suspense>
+        </>
     );
 }
 
@@ -79,12 +88,27 @@ async function Signal({ params, searchParams }: Props) {
             </div>
 
             <div className="tiles">
-                <Tile label="Work items" value={`${t.finished} / ${t.items}`} note="reached E2E" />
                 <Tile
-                    label="Median, labelled → E2E"
+                    label={<Term id="work_item">Work items</Term>}
+                    value={`${t.finished} / ${t.items}`}
+                    note="reached E2E"
+                />
+                <Tile
+                    label={
+                        <>
+                            <Term id="median" />, labelled → E2E
+                        </>
+                    }
                     value={short_duration(t.overall.total.median)}
                 />
-                <Tile label="p90, labelled → E2E" value={short_duration(t.overall.total.p90)} />
+                <Tile
+                    label={
+                        <>
+                            <Term id="p90" />, labelled → E2E
+                        </>
+                    }
+                    value={short_duration(t.overall.total.p90)}
+                />
                 <Tile
                     label="Grew most"
                     value={grew ? grew.label : '–'}
@@ -106,7 +130,9 @@ async function Signal({ params, searchParams }: Props) {
             ) : (
                 <>
                     <section className="card">
-                        <h2>The gaps</h2>
+                        <h2>
+                            The <Term id="gap">gaps</Term>
+                        </h2>
                         <p className="card-note">
                             CI and the review both start when the PR opens and run side by side, so
                             the merge is timed from whichever of the two answered last.
@@ -133,7 +159,9 @@ async function Signal({ params, searchParams }: Props) {
                                             key={g.key}
                                             className={g.key === 'total' ? 'total-row' : undefined}
                                         >
-                                            <td>{g.label}</td>
+                                            <td>
+                                                <Term id={`gap_${g.key}`}>{g.label}</Term>
+                                            </td>
                                             <td className="muted">
                                                 {g.from} → {g.to}
                                             </td>
@@ -214,7 +242,9 @@ async function Signal({ params, searchParams }: Props) {
                                             ))}
                                             <th className="r">Review rounds</th>
                                             <th className="r">Repairs</th>
-                                            <th>Outcome</th>
+                                            <th>
+                                                <Term id="outcome" />
+                                            </th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -275,6 +305,14 @@ const KIND_LABEL: Record<string, string> = {
     reopened: 'issue reopened'
 };
 
+/** An escape's kind, marked with its glossary definition when it has one. */
+function Kind({ kind }: { kind: string | null }) {
+    if (!kind) return '–';
+    const key = `escape_${kind}`;
+    const label = KIND_LABEL[kind] ?? kind;
+    return key in GLOSSARY ? <Term id={key as TermKey}>{label}</Term> : label;
+}
+
 /** The escape rate over time and the escapes with their evidence (#15, lib/escapes.mjs). */
 function Escapes({ items, days, repo }: { items: WorkItem[]; days: number; repo: string }) {
     const e = escape_rate(items, { days });
@@ -287,7 +325,9 @@ function Escapes({ items, days, repo }: { items: WorkItem[]; days: number; repo:
 
     return (
         <section className="card">
-            <h2>Escaped defects</h2>
+            <h2>
+                <Term id="escape">Escaped defects</Term>
+            </h2>
             <p className="card-note">
                 A merged agent PR escaped when, within 7 days of its merge, a bug fix, repair or
                 security PR changed one of its files (lockfiles, <code>docs/</code> and{' '}
@@ -297,7 +337,7 @@ function Escapes({ items, days, repo }: { items: WorkItem[]; days: number; repo:
             </p>
             <div className="tiles">
                 <Tile
-                    label="Escape rate"
+                    label={<Term id="escape_rate" />}
                     value={percent(e.rate)}
                     note={`${e.escaped} of ${e.decided} decided`}
                 />
@@ -363,7 +403,9 @@ function Escapes({ items, days, repo }: { items: WorkItem[]; days: number; repo:
                                                 )}
                                             </td>
                                             <td>{when(x.merged_at)}</td>
-                                            <td>{x.kind ? (KIND_LABEL[x.kind] ?? x.kind) : '–'}</td>
+                                            <td>
+                                                <Kind kind={x.kind} />
+                                            </td>
                                             <td>
                                                 {x.by ? (
                                                     <a href={`${repo}/pull/${x.by}`}>#{x.by}</a>
@@ -393,7 +435,7 @@ function Escapes({ items, days, repo }: { items: WorkItem[]; days: number; repo:
     );
 }
 
-function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
+function Tile({ label, value, note }: { label: React.ReactNode; value: string; note?: string }) {
     return (
         <div className="tile">
             <div className="tile-label">{label}</div>

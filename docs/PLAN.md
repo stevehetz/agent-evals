@@ -77,6 +77,9 @@ stricter or looser. Rules in `lib/judges.mjs`; the page is `/p/<project>/evals`.
 - Server side only talks to InvokeDB (API key in env, never in the browser).
 - Pages: overview (runs, cost, pass rate, time to signal), runs list and a run's trace
   (waterfall of spans), work items, evals (scores by judge over time, worst cases), judges.
+- Readable without the jargon (#27): each project page opens with one line on what it answers,
+  terms carry a tooltip with their definition, and `/about` (How to read this) explains the
+  data and renders the glossary. Every definition lives in `lib/glossary.ts`.
 - A collector (a script, then a scheduled GitHub Action in this repo) pulls new runs since the
   last one, idempotent on `run_id`.
 - Later: a tracing SDK (`POST /api/traces`) for other agents; an InvokeDB webhook on

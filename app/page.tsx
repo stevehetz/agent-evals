@@ -12,7 +12,8 @@ export default function HomePage() {
             <h1>Projects</h1>
             <p className="sub">
                 Tracing and evaluation of AI agents. Each project is a GitHub repo whose agents
-                are Claude Code in GitHub Actions. Numbers are for the last 30 days.
+                are Claude Code in GitHub Actions. Numbers are for the last 30 days. New to
+                this? <Link href="/about">How to read this</Link> explains the terms.
             </p>
             <Suspense fallback={<p className="empty">Loading projects…</p>}>
                 <Projects />
