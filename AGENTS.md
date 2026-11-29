@@ -66,12 +66,16 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   (and whether it errs stricter or looser) on the Evals page.
 - **Work** (#30, `lib/boards.mjs`, the one place for its rules): a full collect (no
   `--project`) reads every open Project board of the projects' owners, in board order, plus
-  their open PRs labelled `needs-owner`, into `board_items` (keyed by the board item's id:
+  their open PRs labelled `needs-owner` or `hold`, into `board_items` (keyed by the board item's id:
   inserted, updated by changed field, deleted when gone). Boards need `read:project`:
   `BOARDS_GITHUB_TOKEN` (a repo secret in Actions), else the main token; a token without it
   makes the collect log "boards: skipped" and carry on. Columns: closed/merged or a Status
   naming done → Done (shown for 14 days), a Status naming progress → In Progress, else Todo.
-  Needs you: open items labelled `needs-owner`, `agent-stuck` or `you`. The page (#36) is one
+  Needs you: open items labelled `needs-owner`, `agent-stuck` or `you`, and open PRs labelled
+  `hold` (#65). Each PR there labelled `needs-owner` or `hold` shows, in place of its stage,
+  where it stands (`owner_pr_state`, from its live labels and CI): CI failed → Checks failing,
+  `review-changes` → Changes requested, `review-ok` with CI passed (or unknown) → Ready to
+  merge, else In review; Ready to merge sorts first. The page (#36) is one
   table grouped Needs you / In Progress / Todo / Done (an item in Needs you isn't repeated;
   Done newest first, 10 rows unless `?done=all`), labels coloured by `label_tone`. It's read-only
   (owner's call, 2026-11-29); this app is meant to become the pipeline's console.

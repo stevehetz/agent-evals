@@ -12,6 +12,8 @@ import {
     linked_pr,
     needs_owner_pr_row,
     needs_you,
+    order_needs_you,
+    owner_pr_state,
     pr_of,
     relative_time,
     work_groups,
@@ -181,6 +183,73 @@ test('needs_you: an open item with needs-owner, agent-stuck or you', () => {
     assert.ok(!needs_you(row({ labels: 'young' })));
 });
 
+test('needs_you: an open PR labelled hold (#65), but not a held issue', () => {
+    assert.ok(needs_you(row({ kind: 'pr', labels: 'hold, review-ok' })));
+    assert.ok(needs_you(row({ kind: 'pr', labels: 'needs-owner' })));
+    assert.ok(!needs_you(row({ kind: 'pr', labels: 'hold', state: 'merged' })));
+    assert.ok(!needs_you(row({ labels: 'hold' })));
+});
+
+const owner_pr = (labels, over = {}) => row({ kind: 'pr', number: 64, labels, ...over });
+const key_of = (r, o) => owner_pr_state(r, o)?.key ?? null;
+
+test('owner_pr_state: a hold PR with review-ok and passing checks is Ready to merge', () => {
+    const s = owner_pr_state(owner_pr('hold, review-ok'), { ci: 'success' });
+    assert.deepEqual(s, { key: 'ready', label: 'Ready to merge', tone: 'good' });
+    // CI unknown (no live data) counts as passed, as in the pipeline stage
+    assert.equal(key_of(owner_pr('needs-owner, review-ok')), 'ready');
+});
+
+test('owner_pr_state: In review while the review or CI is still running', () => {
+    const s = owner_pr_state(owner_pr('hold'), { ci: 'success' });
+    assert.deepEqual(s, { key: 'in_review', label: 'In review', tone: 'running' });
+    assert.equal(key_of(owner_pr('needs-owner')), 'in_review');
+    assert.equal(key_of(owner_pr('hold, review-ok'), { ci: 'pending' }), 'in_review');
+});
+
+test('owner_pr_state: Changes requested with review-changes', () => {
+    const s = owner_pr_state(owner_pr('needs-owner, review-changes'), { ci: 'success' });
+    assert.deepEqual(s, { key: 'changes', label: 'Changes requested', tone: 'critical' });
+    assert.equal(key_of(owner_pr('hold, review-changes'), { ci: 'pending' }), 'changes');
+});
+
+test('owner_pr_state: Checks failing when CI failed, whatever the review said', () => {
+    const s = owner_pr_state(owner_pr('hold, review-ok'), { ci: 'failure' });
+    assert.deepEqual(s, { key: 'failing', label: 'Checks failing', tone: 'critical' });
+    assert.equal(key_of(owner_pr('needs-owner, review-changes'), { ci: 'failure' }), 'failing');
+});
+
+test('owner_pr_state: the live labels win over the row; other rows have none', () => {
+    assert.equal(key_of(owner_pr('hold'), { labels: ['hold', 'review-ok'], ci: 'success' }), 'ready');
+    // hold taken off since the collect: no longer waiting on the owner
+    assert.equal(key_of(owner_pr('hold, review-ok'), { labels: ['review-ok'] }), null);
+    assert.equal(key_of(owner_pr('review-ok')), null);
+    assert.equal(key_of(owner_pr('agent-stuck')), null);
+    assert.equal(key_of(row({ labels: 'needs-owner, review-ok' })), null);
+    assert.equal(key_of(owner_pr('hold, review-ok', { state: 'closed' })), null);
+});
+
+test('order_needs_you: Ready to merge first, the rest in their order', () => {
+    const rows = [
+        row({ item_id: 'issue', labels: 'agent-stuck' }),
+        owner_pr('needs-owner', { item_id: 'review' }),
+        owner_pr('hold, review-ok', { item_id: 'ready1' }),
+        owner_pr('hold, review-changes', { item_id: 'changes' }),
+        owner_pr('needs-owner, review-ok', { item_id: 'ready2' })
+    ];
+    const ids = order_needs_you(rows, r => owner_pr_state(r)).map(r => r.item_id);
+    assert.deepEqual(ids, ['ready1', 'ready2', 'issue', 'review', 'changes']);
+    // with live CI, a failing one drops back
+    const live = r => owner_pr_state(r, { ci: r.item_id === 'ready1' ? 'failure' : 'success' });
+    assert.deepEqual(order_needs_you(rows, live).map(r => r.item_id), [
+        'ready2',
+        'issue',
+        'review',
+        'ready1',
+        'changes'
+    ]);
+});
+
 test('work_view groups each board into columns, in board order, Done newest first', () => {
     const rows = [
         row({ item_id: 'a', position: 2, number: 1 }),
@@ -247,6 +316,23 @@ test('work_view: one board, and Needs you once per issue, PRs without a board in
     assert.deepEqual(one.needs_you.map(r => r.item_id), ['pr:stevehetzl/invokedb#430', 'b']);
     // Every board is still listed for the filter
     assert.equal(one.all_boards.length, 3);
+});
+
+test('work_view: a held PR in Needs you, ready to merge before newer items (#65)', () => {
+    const rows = [
+        row({ item_id: 'a', labels: 'agent-stuck', updated_at: '2026-11-29T10:00:00Z' }),
+        row({
+            item_id: 'pr:stevehetzl/agent-console#64',
+            board: null,
+            board_title: null,
+            kind: 'pr',
+            number: 64,
+            labels: 'agent-pr, review-ok, hold',
+            updated_at: '2026-11-28T00:00:00Z'
+        })
+    ];
+    const ids = work_view(rows, { now: NOW }).needs_you.map(r => r.item_id);
+    assert.deepEqual(ids, ['pr:stevehetzl/agent-console#64', 'a']);
 });
 
 test('diff_rows inserts new items, updates only changed fields and deletes removed ones', () => {
