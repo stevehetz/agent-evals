@@ -967,8 +967,19 @@ a.label {
 a.label:hover {
     border-color: var(--accent);
 }
+/* A badge with its reason on a line below, which wraps inside the column (#73) */
+.stage {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
 .stage-detail {
     color: var(--ink-2);
+    font-size: 12px;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 .running-now {
     margin-bottom: 16px;
