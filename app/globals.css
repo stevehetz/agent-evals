@@ -994,7 +994,7 @@ a.label:hover {
     }
 }
 
-/* Plan with Claude (#44) */
+/* The agent chat (#44, #63) */
 .plan-turns {
     list-style: none;
     margin: 0 0 16px;
@@ -1070,8 +1070,7 @@ a.label:hover {
     overflow-y: auto;
 }
 .draft-title-input,
-.draft-body-input,
-.plan-input textarea {
+.draft-body-input {
     width: 100%;
     box-sizing: border-box;
     font: inherit;
@@ -1080,16 +1079,149 @@ a.label:hover {
 .draft-body-input {
     font-size: 13px;
 }
-.plan-input {
-    display: flex;
-    gap: 8px;
-    align-items: flex-end;
-    position: sticky;
-    bottom: 0;
-    padding: 12px 0;
-    background: var(--page);
+
+/* The Agent button and its floating panel on Work (#63) */
+.agent-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    font-weight: 500;
 }
-.plan-input textarea {
+.agent-button[aria-expanded='true'] {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+.agent-icon {
+    flex: none;
+}
+.agent-panel {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    width: 420px;
+    height: 560px;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow:
+        0 12px 32px rgba(0, 0, 0, 0.18),
+        0 2px 6px rgba(0, 0, 0, 0.08);
+    overflow: hidden;
+    resize: both;
+    min-width: 280px;
+    min-height: 240px;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 32px);
+}
+/* Placed by its left/top once opened (the inline style), not right/bottom */
+.agent-panel[style] {
+    right: auto;
+    bottom: auto;
+}
+.agent-panel[hidden] {
+    display: none;
+}
+.agent-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 8px 8px 12px;
+    border-bottom: 1px solid var(--border);
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+}
+.agent-bar:active {
+    cursor: grabbing;
+}
+.agent-title {
+    font-weight: 600;
+    font-size: 14px;
+}
+.agent-sub {
+    font-size: 12px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.agent-close {
+    margin-left: auto;
+    border: 0;
+    background: none;
+    font-size: 20px;
+    line-height: 1;
+    padding: 2px 8px;
+    color: var(--ink-2);
+    cursor: pointer;
+}
+.agent-close:hover {
+    background: var(--hover);
+}
+.agent-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.agent-chat {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.agent-chat .plan-turns {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
     margin: 0;
-    resize: vertical;
+    padding: 4px 14px;
+}
+.agent-hint {
+    padding: 12px 0;
+    font-size: 13px;
+    line-height: 1.5;
+}
+.agent-note {
+    padding: 14px;
+    font-size: 14px;
+    overflow-y: auto;
+}
+.agent-input {
+    border-top: 1px solid var(--border);
+    padding: 10px 12px 8px;
+}
+.agent-input textarea {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+    font-size: 14px;
+    resize: none;
+}
+.agent-input-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 6px;
+    font-size: 13px;
+}
+/* A phone: the panel is a sheet along the bottom */
+@media (max-width: 560px) {
+    .agent-panel,
+    .agent-panel[style] {
+        left: 8px !important;
+        right: 8px !important;
+        top: auto !important;
+        bottom: 8px !important;
+        width: auto !important;
+        height: 75vh !important;
+        resize: none;
+    }
+    .agent-bar {
+        cursor: default;
+    }
 }
