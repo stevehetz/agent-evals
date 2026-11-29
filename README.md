@@ -135,11 +135,23 @@ its `spans` (the job, its steps, the Claude step as `llm`), and, when the projec
 PR label, every PR with that label a `work_items` row with its time-to-signal timestamps and,
 7 days after its merge, whether it escaped.
 
-The collector doesn't read the Project boards: the Work page reads them live from GitHub
-(#52, `lib/boards-fetch.mjs`), every open board of the projects' owners in board order plus
-their open PRs labelled `needs-owner` or `hold`, cached 30 s, with the server-only
-`GITHUB_READ_TOKEN` (a classic token with `repo` and `read:project`, in Vercel's env vars).
-Without it Work says so and the rest of the site works as before.
+The collector doesn't read the Project boards. The Work page shows a copy of them in
+InvokeDB (#77: `board_items`, and `board_sync` for when it was read), which the app refreshes
+itself: every open board of the projects' owners in board order plus their open PRs labelled
+`needs-owner` or `hold`, read from GitHub and written only where something changed. A visit
+refreshes a copy older than 15 s in the background (and one older than 2 minutes first), and
+the Mac mini's pinger calls `POST /api/boards/refresh` every minute so it's current when
+nobody is looking:
+
+```sh
+# in .env.local: BOARDS_REFRESH_SECRET=<the same value as in Vercel>
+pm2 start scripts/boards-pinger.mjs --name console-pinger && pm2 save
+```
+
+Refreshing needs, in Vercel's env vars, `GITHUB_READ_TOKEN` (a classic token with `repo` and
+`read:project`), `INVOKEDB_BOARDS_KEY` (an InvokeDB key, read-write on `board_items` and
+`board_sync` only) and `BOARDS_REFRESH_SECRET` (32+ random characters, for the pinger).
+Without them Work shows the copy it has.
 
 **Every hour**, `.github/workflows/collect.yml` runs the same collector in GitHub Actions (also
 by hand: Actions → Collect → Run workflow, optionally for one project). It needs the repo

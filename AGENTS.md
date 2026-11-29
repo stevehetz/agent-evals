@@ -64,18 +64,27 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   spread over time, one row per judge with `passed` empty; the owner fills in 1 or 0 (and a
   `note`) in InvokeDB's grid. `lib/eval-stats.mjs` turns them into each judge's agreement
   (and whether it errs stricter or looser) on the Evals page.
-- **Work** (#30, `lib/boards.mjs`, the one place for its rules): read **live from GitHub**
-  (#52, owner's call 2026-11-29: the boards aren't stored, there's no `board_items` table and
-  the collector doesn't touch boards). `lib/boards-fetch.mjs` `fetch_board_items(gh, owners)`
-  reads every open Project board of the projects' repo owners (else `OWNER_LOGIN`), in board
-  order, plus their open PRs labelled `needs-owner` or `hold`, as the rows `board_item_row` /
-  `needs_owner_pr_row` make; `lib/data.ts` `board_items(owners)` calls it on the server with
-  **`GITHUB_READ_TOKEN`** (below, shared with #50), `'use cache'` + `cacheLife` at most 30 s old
-  (`stale`/`revalidate` 15, `expire` 30: `expire` is the hard limit and must exceed
-  `revalidate`), so a burst of loads makes one set of GitHub calls.
-  Without the token Work shows a card saying so; a GitHub error, a token without access or a
-  rate limit (`boards_error_kind`) shows a card saying which, never a crash, and isn't
-  cached; other pages don't read boards. Above the table `components/live-refresh.tsx` says
+- **Work** (#30, `lib/boards.mjs`, the one place for its rules) shows **a copy of the boards
+  kept in InvokeDB** (#77, owner's call 2026-11-29: reading GitHub on each load took ~6 s,
+  and Vercel's cache isn't shared between instances). `lib/boards-fetch.mjs`
+  `fetch_board_items(gh, owners)` reads every open Project board of the projects' repo owners
+  (`board_owners()`, else `OWNER_LOGIN`), in board order, plus their open PRs labelled
+  `needs-owner` or `hold`, as the rows `board_item_row` / `needs_owner_pr_row` make.
+  `lib/boards-sync.mjs` `refresh_boards` writes only what changed (`diff_rows`; a read with
+  no board items never wipes the copy, `can_replace`) into **`board_items`**, and the time of
+  the read into the one **`board_sync`** row, which is also the lock (one refresh at a time;
+  one older than `LOCK_MS` died) and records the pinger's last call (`pinged_at`) and the last
+  error. `lib/data.ts` `board_items()` reads the copy (not cached: ~0.2 s, the same on every
+  instance); by `copy_state`, a copy older than 15 s is refreshed after the response
+  (`after`), and one older than 2 min (or none) is refreshed first. **`/api/boards/refresh`**
+  (POST, `Authorization: Bearer <BOARDS_REFRESH_SECRET>`) refreshes even a fresh copy: the
+  **Mac mini's pinger** (`scripts/boards-pinger.mjs`, pm2 `console-pinger`) calls it every
+  minute, so the copy stays current with nobody looking. Refreshing needs
+  **`GITHUB_READ_TOKEN`** (below, shared with #50) and **`INVOKEDB_BOARDS_KEY`** (an InvokeDB
+  key, read-write on `board_items` and `board_sync` only) in Vercel; without them Work shows
+  the copy it has, and a card when there's none. A GitHub error, a token without access or a
+  rate limit (`boards_error_kind`) shows a card only when there's no copy to show; other pages
+  don't read boards. Above the table `components/live-refresh.tsx` says
   "Updated <n>s ago" (when GitHub was read), has a Refresh button (`router.refresh()`) and
   refreshes by itself every 60 s while the tab is visible. Columns: closed/merged or a Status
   naming done → Done (shown for 14 days), a Status naming progress → In Progress, else Todo.
@@ -199,8 +208,10 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   production and every PR to a preview (its own URL, behind Vercel's login). Env vars in the
   project (Production and Preview): `INVOKEDB_API_KEY`, a **read-only** key for all tables
   (`agent-evals-vercel`; the read-write key stays in `.env.local` for the collector),
-  `INVOKEDB_BASE`, and `GITHUB_READ_TOKEN` (#50, #52: read-only GitHub for the Work page's
-  boards and live stages; without it Work has no boards, never `NEXT_PUBLIC_*`). Nothing in the repo configures Vercel; a new env var is added in the
+  `INVOKEDB_BASE`, `GITHUB_READ_TOKEN` (#50, #52: read-only GitHub for the Work page's
+  boards and live stages, never `NEXT_PUBLIC_*`), and for the boards' copy (#77)
+  `INVOKEDB_BOARDS_KEY` (read-write on `board_items` and `board_sync` only) and
+  `BOARDS_REFRESH_SECRET` (the pinger's; the same value in the Mac mini's `.env.local`). Nothing in the repo configures Vercel; a new env var is added in the
   project's settings, then redeployed.
 - **Dates read back from InvokeDB** are ISO 8601 UTC with milliseconds since
   stevehetzl/invokedb#365 (2026-11-28). Before that they were `YYYY-MM-DD hh:mm:SS A`, UTC, to

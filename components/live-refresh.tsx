@@ -3,8 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 
-/** How often Work reloads itself while the tab is visible (#52). */
-const EVERY_MS = 60_000;
+/** How often Work reloads itself while the tab is visible (#52; 15 s since #77, each reload being one InvokeDB read). */
+const EVERY_MS = 15_000;
 
 function ago(ms: number): string {
     const s = Math.max(0, Math.round(ms / 1000));
@@ -15,13 +15,13 @@ function ago(ms: number): string {
 
 /**
  * "Updated <n>s ago" for the boards read from GitHub, a Refresh button, and a refresh by
- * itself every 60 s while the tab is visible (#52). `fetched_at` is when the server read
- * GitHub (the read is cached 30 s, so a refresh may show the same read).
+ * itself every 15 s while the tab is visible (#52, #77). `fetched_at` is when the copy was read from
+ * GitHub (a reload may show the same copy until the refresh behind it lands).
  */
 export function LiveRefresh({ fetched_at }: { fetched_at: number }) {
     const router = useRouter();
     // Only a refresh the user asked for is announced; the ticking clock and the refresh
-    // every 60 s stay quiet for screen readers. The asked-for refresh is its own
+    // every 15 s stay quiet for screen readers. The asked-for refresh is its own
     // transition, and `last` says which kind ran last, so a timer refresh after a click
     // clears the message instead of announcing again
     const [pending, start] = useTransition();
