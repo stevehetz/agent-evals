@@ -43,7 +43,7 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-- **Work** (`/`, the home page, #30): every one of the owner's Project boards in one view, read-only:
+- **Work** (`/`, the home page, #30): every one of the owner's Project boards in one view, read-only but for the owner's `agent` toggle:
   one table like GitHub's table view, grouped (collapsibly) into **Needs you** (issues labelled
   `needs-owner`, `agent-stuck` or `you`, and open PRs labelled `needs-owner` or `hold`, each
   marked Ready to merge, In review, Changes requested or Checks failing, ready ones first), In Progress,
@@ -51,7 +51,8 @@ npm run dev        # http://localhost:3000
   with each item's project, pipeline stage, labels, PR and last update; filterable by board,
   with each board's counts above it. A **Running now** strip above it lists the agent runs in
   progress on every repo, read live from GitHub (#50, with `GITHUB_READ_TOKEN`). Changes are
-  made on GitHub.
+  made on GitHub, except one: signed in, the owner can toggle the `agent` label on an open
+  issue (#39, below).
 - **Evals** (`/evals`, #49): every GitHub repo measured, in one table (its runs, cost, success
   and last run over 30 days, sortable by any column). A "Project" menu at the top of every
   Evals page switches to another project on the same tab, or back to All.
@@ -88,7 +89,11 @@ It reads InvokeDB on the server only (the key is never sent to the browser).
 ### Signing in (#38)
 
 The app is public and read-only. The owner can **Sign in** with GitHub (in the header) so the
-app may later act for them; nothing writes yet. Only the login in `OWNER_LOGIN` gets a session;
+app can act for them. The one write so far (#39): on Work, each open issue's Labels cell has
+"+ agent" or "agent ×", which adds or removes the `agent` label on GitHub with the owner's own
+token (handing the issue to the agents, or taking it back). The Server Action checks the
+session again and that the issue is on the boards; it writes nothing to InvokeDB, and the row
+shows the change at once while the copy of the boards catches up. Only the login in `OWNER_LOGIN` gets a session;
 anyone else is sent back to Work with a short notice and keeps the read-only view. The session
 is a cookie holding the login and the GitHub token, encrypted (AES-GCM, key from
 `AUTH_SECRET`), httpOnly, Secure, SameSite=Lax, for 7 days. The token stays on the server.

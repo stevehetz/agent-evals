@@ -98,7 +98,19 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   merge, else In review; Ready to merge sorts first. The page (#36) is one
   table grouped Needs you / In Progress / Todo / Done (an item in Needs you isn't repeated;
   Done newest first, 10 a page: `?done=<n>`, Newer / Older, `page_of`, #75), labels coloured by `label_tone`. It's read-only
-  (owner's call, 2026-11-29); this app is meant to become the pipeline's console.
+  (owner's call, 2026-11-29) but for one write, the owner's `agent` toggle (#39, below); this
+  app is meant to become the pipeline's console.
+- **The `agent` toggle** (#39, `lib/label-toggle.mjs`, the one place for its rules; the Server
+  Action `app/work-actions.ts`; `components/agent-toggle.tsx`): the app's only write. Signed in
+  as the owner, each open issue's Labels cell (not PRs, not drafts, `can_toggle`) has
+  "+ agent" or "agent ×" (the toggle replaces the `agent` badge). The action calls `session()`
+  again, checks (`check_toggle`) that the repo and number are an open issue in InvokeDB's copy
+  of the boards (`board_copy_rows()`: read with the read-only key, never refreshed, so a
+  forged repo is refused and nothing is written to InvokeDB), then adds or removes the label
+  with the session's token (`label_request`; a 404 on removal means it's already gone). A
+  failure (`label_error`) shows a short message on the row and changes nothing. GitHub's answer
+  shows at once (the row's toggles share it, `shown_has`) until the copy agrees, at most
+  `PENDING_MS`. Signed out or as anyone else, no toggle shows.
 - **Pipeline stage and Running now** (#50, `lib/pipeline-stage.mjs`, the one place for the
   rules): every open Work row gets one stage (closed and merged rows none). In order: an agent
   run in progress naming it (the newest: implement → Implementing, review → In review, revise
@@ -127,7 +139,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `{ login, token } | null` re-checks the login. Env vars (Vercel, Production only):
   `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `AUTH_SECRET` (32+ characters), `OWNER_LOGIN`;
   without the first three there's no Sign in link and the app is read-only as before. The
-  token never reaches a client component or a log. Nothing writes yet; a write must call
+  token never reaches a client component or a log. The one write is the `agent` toggle (#39, above); a write must call
   `session()` itself, never trust the header. The owner's OAuth App has the callback
   `https://console.stevehetzel.com/auth/callback` (README, "Signing in"), so sign in there;
   from the old `agent-evals-app.vercel.app` host GitHub refuses the `redirect_uri`.
@@ -154,7 +166,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
   `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs`,
-  `agent-chat.mjs` and `auth.mjs` are pure (a
+  `agent-chat.mjs`, `label-toggle.mjs` and `auth.mjs` are pure (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
   trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
   and the slowest items; a merged PR and what followed it → its escape, and work items → the

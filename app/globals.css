@@ -954,6 +954,35 @@ button.term:focus-visible {
 .work-pr {
     white-space: nowrap;
 }
+/* (#39) The owner's `agent` toggle: a label that's a button, its error on the row */
+.agent-toggle {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+.label.toggle {
+    background: none;
+    font: inherit;
+    font-size: 12px;
+    color: var(--ink-2);
+    border-style: dashed;
+    cursor: pointer;
+}
+.label.toggle.on {
+    color: var(--ink);
+    border-style: solid;
+}
+.label.toggle:hover:not(:disabled) {
+    border-color: var(--accent);
+}
+.label.toggle:disabled {
+    cursor: progress;
+}
+.toggle-error {
+    color: var(--critical);
+    font-size: 12px;
+}
 /* (#50) The pipeline stage: a badge, linked to its run while one is going */
 .work-table .c-stage {
     width: 168px;
