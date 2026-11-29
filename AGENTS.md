@@ -89,10 +89,11 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `https://console.stevehetzel.com/auth/callback` (README, "Signing in"), so sign in there;
   from the old `agent-evals-app.vercel.app` host GitHub refuses the `redirect_uri`.
 - **The bridge** (#43, `bridge/`, read `bridge/README.md`): a small Node service on the owner's
-  Mac mini that runs `claude -p` (the owner's Claude subscription) for the **Plan with Claude**
-  panel (#44), reachable only over the owner's Tailscale (`tailscale serve`, port 8443) and
-  only for `BRIDGE_OWNER`. Claude gets read-only tools (no writes, no secret files) and returns
-  draft issues; the console files them (#45). It's not part of the Next.js app or Vercel; pm2
+  Mac mini that runs `claude -p` (the owner's Claude subscription) for the **Agent** panel on
+  Work (#44, #63), reachable only over the owner's Tailscale (`tailscale serve`, port 8443) and
+  only for `BRIDGE_OWNER`. Claude gets read-only tools over the four repos' checkouts (no
+  writes, no secret files), works out the repo from the request, and returns draft issues
+  naming their repo; the console files them (#45). It's not part of the Next.js app or Vercel; pm2
   runs it as `console-bridge`. **`bridge/` is a held path**: it decides what runs on the Mac.
   Never loosen its tool lists or checks without the owner.
 
@@ -118,8 +119,12 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `lib/data.ts` are `'use cache'` + `cacheLife('minutes')`. `lib/data.ts` imports
   `server-only`: the key must never reach the browser, and nothing named `NEXT_PUBLIC_*` holds
   it. Client components (`'use client'`) get plain data only (no functions as props).
-- Routes (#49; nav: Work · Evals · About, with Plan after Evals for the signed-in owner, #61): `/` is Work (#30: every board of the
-  owner, read-only, below); `/evals` is Evals' All (every project in one table: runs, cost,
+- Routes (#49; nav: Work · Evals · About): `/` is Work (#30: every board of the owner,
+  read-only, below; for the signed-in owner an **Agent** button beside the board filter opens a
+  floating, draggable, resizable chat with Claude on the Mac mini, #63:
+  `components/agent-panel.tsx`, its geometry `lib/agent-panel.mjs`, the chat
+  `components/agent-chat.tsx`; the browser streams from the bridge at `NEXT_PUBLIC_BRIDGE_URL`,
+  never the server; see `bridge/README.md`); `/evals` is Evals' All (every project in one table: runs, cost,
   success, last run over 30 days, sortable by `?sort=&dir=`); `/evals/<project>` (overview,
   with the project's description), `/evals/<project>/runs`, `/evals/<project>/runs/<run_id>`,
   `/evals/<project>/signal` (time to signal; CI and the review run
@@ -127,9 +132,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   below it the escape rate per day or week of the merge, and the escapes with their evidence),
   `/evals/<project>/evals` (#5: each judge's pass rate, its agreement with the hand labels, pass
   rates by week of the merge, the failed judgments with their reasoning), `/auth/login`,
-  `/auth/callback` and `/auth/logout` (#38, sign in, below; the callback returns to `/`),
-  `/plan` (#44: Plan with Claude, owner only; the browser streams from the bridge on the Mac
-  mini at `NEXT_PUBLIC_BRIDGE_URL`, never the server; see `bridge/README.md`) and `/about`
+  `/auth/callback` and `/auth/logout` (#38, sign in, below; the callback returns to `/`;
+  `/plan`, the Agent panel's first home, redirects to `/`) and `/about`
   (About: the data's source, the glossary, adding a project). Every Evals page opens with
   the Project menu (`components/project-picker.tsx`, from `app/evals/layout.tsx`; its links and
   the All table's sort are `lib/evals-nav.mjs`): a project keeps the current tab, All goes to

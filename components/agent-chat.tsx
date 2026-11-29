@@ -1,10 +1,12 @@
 'use client';
 
-// The Plan with Claude chat (#44). Talks to the bridge on the owner's Mac mini straight from the
-// browser (bridge/README.md): GET /health to see whether it's reachable, POST /plan for each
-// turn, streamed as server-sent events. Draft issues come back as cards; filing them is #45.
+// The agent's chat (#44, #63), shown in the Agent panel on Work. Talks to the bridge on the
+// owner's Mac mini straight from the browser (bridge/README.md): GET /health to see whether
+// it's reachable, POST /plan for each turn, streamed as server-sent events. There's no repo to
+// pick: Claude works out which of the bridge's repos the owner means, and each draft names
+// its own. Draft issues come back as cards; filing them is #45.
 import { useEffect, useRef, useState } from 'react';
-import { plan_repos, sse_parser, visible_text } from '@/lib/plan-stream.mjs';
+import { sse_parser, visible_text } from '@/lib/plan-stream.mjs';
 
 interface Draft {
     repo: string | null;
@@ -29,18 +31,16 @@ type Status = 'checking' | 'online' | 'offline' | 'refused';
 /** A network failure in plain words, not the browser's "Failed to fetch" / "Load failed". */
 const LOST = 'Lost the connection to the bridge. Check that this device is on Tailscale and the Mac mini is awake, then try again.';
 
-export function PlanChat({ bridge }: { bridge: string }) {
+export function AgentChat({ bridge }: { bridge: string }) {
     const [status, setStatus] = useState<Status>('checking');
     const [why, setWhy] = useState('');
     const [attempt, setAttempt] = useState(0);
-    // The repos come from the bridge: the ones it has a checkout of
-    const [repos, setRepos] = useState<string[]>([]);
-    const [repo, setRepo] = useState('');
     const [prompt, setPrompt] = useState('');
     const [turns, setTurns] = useState<Turn[]>([]);
     const [sessionId, setSessionId] = useState<string | null>(null);
     const [running, setRunning] = useState(false);
     const abort = useRef<AbortController | null>(null);
+    const list = useRef<HTMLOListElement | null>(null);
 
     useEffect(() => {
         const c = new AbortController();
@@ -54,16 +54,18 @@ export function PlanChat({ bridge }: { bridge: string }) {
                     return setStatus('refused');
                 }
                 const health = r.ok ? await r.json() : null;
-                const list = plan_repos((health?.repos || []).map((x: string) => ({ repo: x })));
-                if (!list.length) return setStatus('offline');
-                setRepos(list);
-                setRepo(list[0]);
-                setStatus('online');
+                setStatus(health?.ok ? 'online' : 'offline');
             })
             .catch(() => setStatus('offline'))
             .finally(() => clearTimeout(timer));
         return () => c.abort();
     }, [bridge, attempt]);
+
+    // Keep the newest message in view as it streams
+    useEffect(() => {
+        const el = list.current;
+        if (el) el.scrollTop = el.scrollHeight;
+    }, [turns]);
 
     // Changes the last turn, Claude's reply; a no-op when there's none (after New conversation)
     const update = (fn: (t: Turn) => Turn) =>
@@ -88,7 +90,7 @@ export function PlanChat({ bridge }: { bridge: string }) {
             const res = await fetch(`${bridge}/plan`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ repo, prompt: text, session_id: sessionId }),
+                body: JSON.stringify({ prompt: text, session_id: sessionId }),
                 signal: c.signal
             });
             if (!res.ok || !res.body) {
@@ -137,20 +139,20 @@ export function PlanChat({ bridge }: { bridge: string }) {
         setSessionId(null);
     }
 
-    if (status === 'checking') return <p className="empty">Looking for the bridge…</p>;
+    if (status === 'checking') return <p className="empty agent-note">Looking for the bridge…</p>;
     if (status === 'offline' || status === 'refused') {
         return (
-            <div className="card">
+            <div className="agent-note">
                 {status === 'offline' ? (
                     <p>
-                        <strong>Can’t reach the bridge from this device.</strong> Planning runs on the
+                        <strong>Can’t reach the bridge from this device.</strong> The agent runs on the
                         Mac mini, so connect this device to Tailscale. If it already is, the Mac mini
                         may be asleep or the bridge stopped (<code>pm2 status console-bridge</code>).
                     </p>
                 ) : (
                     <p>
                         <strong>The bridge turned this device away</strong>
-                        {why ? ` (${why})` : ''}. Only the owner’s Tailscale account can plan.
+                        {why ? ` (${why})` : ''}. Only the owner’s Tailscale account can use it.
                     </p>
                 )}
                 <p>
@@ -170,29 +172,14 @@ export function PlanChat({ bridge }: { bridge: string }) {
     }
 
     return (
-        <div className="plan">
-            <div className="controls">
-                <select
-                    value={repo}
-                    onChange={e => {
-                        setRepo(e.target.value);
-                        reset();
-                    }}
-                    aria-label="Repo"
-                    disabled={running}
-                >
-                    {repos.map(r => (
-                        <option key={r} value={r}>
-                            {r}
-                        </option>
-                    ))}
-                </select>
-                <button type="button" onClick={reset} disabled={!turns.length || running}>
-                    New conversation
-                </button>
-            </div>
-
-            <ol className="plan-turns">
+        <div className="agent-chat">
+            <ol className="plan-turns" ref={list}>
+                {turns.length === 0 && (
+                    <li className="agent-hint muted">
+                        Say what you want done, in any of your repos: Claude reads the code and the open
+                        issues, asks what it needs, and drafts issues for the agents.
+                    </li>
+                )}
                 {turns.map((t, i) => (
                     <li key={i} className={`plan-turn ${t.role}`}>
                         <div className="plan-who">{t.role === 'you' ? 'You' : 'Claude'}</div>
@@ -216,7 +203,7 @@ export function PlanChat({ bridge }: { bridge: string }) {
                         {t.drafts.length > 0 && (
                             <div className="plan-drafts">
                                 {t.drafts.map((d, j) => (
-                                    <DraftCard key={j} draft={d} repo={repo} />
+                                    <DraftCard key={j} draft={d} />
                                 ))}
                             </div>
                         )}
@@ -225,7 +212,7 @@ export function PlanChat({ bridge }: { bridge: string }) {
             </ol>
 
             <form
-                className="plan-input"
+                className="agent-input"
                 onSubmit={e => {
                     e.preventDefault();
                     send();
@@ -235,37 +222,46 @@ export function PlanChat({ bridge }: { bridge: string }) {
                     value={prompt}
                     onChange={e => setPrompt(e.target.value)}
                     onKeyDown={e => {
-                        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send();
+                        // Enter sends; Shift+Enter is a new line
+                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                            e.preventDefault();
+                            send();
+                        }
                     }}
-                    placeholder={turns.length ? 'Answer, or ask for changes' : `What should we plan in ${repo}?`}
-                    rows={3}
+                    placeholder={turns.length ? 'Answer, or ask for changes' : 'What should get done?'}
+                    rows={2}
                     maxLength={8000}
                     disabled={running}
                     aria-label="Message"
                 />
-                {running ? (
-                    <button type="button" onClick={() => abort.current?.abort()}>
-                        Stop
+                <div className="agent-input-actions">
+                    <button type="button" className="link-button" onClick={reset} disabled={!turns.length}>
+                        New conversation
                     </button>
-                ) : (
-                    <button type="submit" disabled={!prompt.trim()}>
-                        Send
-                    </button>
-                )}
+                    {running ? (
+                        <button type="button" onClick={() => abort.current?.abort()}>
+                            Stop
+                        </button>
+                    ) : (
+                        <button type="submit" disabled={!prompt.trim()}>
+                            Send
+                        </button>
+                    )}
+                </div>
             </form>
         </div>
     );
 }
 
 /** One draft issue, editable in place. Creating it on GitHub comes with #45. */
-function DraftCard({ draft, repo }: { draft: Draft; repo: string }) {
+function DraftCard({ draft }: { draft: Draft }) {
     const [editing, setEditing] = useState(false);
     const [title, setTitle] = useState(draft.title);
     const [body, setBody] = useState(draft.body);
     return (
         <article className="card draft">
             <div className="draft-head">
-                <span className="muted num">{draft.repo || repo}</span>
+                <span className="muted num">{draft.repo || 'repo not given'}</span>
                 {draft.labels.map(l => (
                     <span key={l} className="label">
                         {l}
@@ -278,7 +274,7 @@ function DraftCard({ draft, repo }: { draft: Draft; repo: string }) {
             {editing ? (
                 <>
                     <input className="draft-title-input" value={title} onChange={e => setTitle(e.target.value)} aria-label="Title" />
-                    <textarea className="draft-body-input" value={body} onChange={e => setBody(e.target.value)} rows={14} aria-label="Body" />
+                    <textarea className="draft-body-input" value={body} onChange={e => setBody(e.target.value)} rows={10} aria-label="Body" />
                 </>
             ) : (
                 <>
