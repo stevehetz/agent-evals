@@ -209,6 +209,58 @@ main {
     background: var(--hover);
     outline: none;
 }
+a.account-item {
+    text-decoration: none;
+}
+
+/* Admin (#79): one row per part, its status and what it last did */
+.health-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+.health-table th,
+.health-table td {
+    text-align: left;
+    vertical-align: top;
+    padding: 8px 10px 8px 0;
+    border-bottom: 1px solid var(--border);
+}
+.health-table tbody tr:last-child th,
+.health-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+.health-table th[scope='row'] {
+    font-weight: 600;
+    white-space: nowrap;
+}
+.health-table td:nth-child(2) {
+    white-space: nowrap;
+}
+.health-error {
+    overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+    .health-table thead {
+        display: none;
+    }
+    .health-table tr {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        border-bottom: 1px solid var(--border);
+        padding: 8px 0;
+    }
+    .health-table tbody tr:last-child {
+        border-bottom: 0;
+    }
+    .health-table th,
+    .health-table td {
+        border-bottom: 0;
+        padding: 0 0 4px;
+    }
+    .health-table td:nth-child(3) {
+        grid-column: 1 / -1;
+    }
+}
 .link-button {
     padding: 0;
     border: 0;

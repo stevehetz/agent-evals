@@ -77,6 +77,12 @@ npm run dev        # http://localhost:3000
   lists them (newest first) and opens and continues any of them, and a reload brings back the
   open one. A message sent while Claude works waits as pending and goes as the next turn; the
   message box grows with the text up to about 10 lines (#80).
+- **Admin** (`/admin`, in the signed-in owner's account menu, #79): whether each part that keeps
+  the console running is alive, read-only: the Mac mini's pinger (its last call, OK within 2
+  min), the boards copy (when GitHub was last read, its rows, the last error), the bridge
+  (asked for `/health` from the browser, like the Agent panel), the hourly collect (its last
+  run and result, a skipped Collect step called out) and the judges (when they last judged,
+  and this month's spend against the $5 cap).
 
 - **About** (`/about`, linked from the header): what agent-console is, where the data
   comes from, how a project is added, and a glossary of every term. Each project page opens
