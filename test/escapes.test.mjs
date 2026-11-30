@@ -11,6 +11,7 @@ import {
     is_excluded_pr,
     is_revert_of
 } from '../lib/escapes.mjs';
+import { changed_fields, escape_fields } from '../lib/collect.mjs';
 
 const DAY = 24 * 3600 * 1000;
 const MERGED = '2026-11-10T12:00:00Z';
@@ -241,6 +242,34 @@ test('fix_candidates lists the fix PRs whose files the collector reads', () => {
     ];
     assert.deepEqual(fix_candidates(PR, prs), [{ number: 101, kind: 'fix' }]);
     assert.deepEqual(fix_candidates({ ...PR, merged_at: null }, prs), []);
+});
+
+// #137: from find_escape to the update of a stored, undecided work item
+const UNDECIDED = { _id: 'w1', pr: 100, merged_at: MERGED, escaped: null, escaped_by: null };
+
+test('7 days on with no follow-up, an undecided row gets escaped: 0 written', () => {
+    const item = { pr: 100, merged_at: MERGED, ...escape_fields(run({ prs: [PR] })) };
+    assert.deepEqual(changed_fields(UNDECIDED, item), { escaped: 0 });
+});
+
+test('7 days on after a fix PR, an undecided row gets escaped: 1 and its evidence', () => {
+    const escape = run({
+        prs: [PR, bug_fix(101, day(3))],
+        files_of: { 101: ['lib/csv.ts'] }
+    });
+    const item = { pr: 100, merged_at: MERGED, ...escape_fields(escape) };
+    assert.deepEqual(changed_fields(UNDECIDED, item), {
+        escaped: 1,
+        escaped_by: 101,
+        escape_kind: 'fix',
+        escape_files: 'lib/csv.ts'
+    });
+});
+
+test('before 7 days pass, nothing about the escape is written', () => {
+    const escape = run({ prs: [PR], now: Date.parse(MERGED) + 3 * DAY });
+    assert.deepEqual(escape_fields(escape), {});
+    assert.deepEqual(changed_fields(UNDECIDED, { pr: 100, ...escape_fields(escape) }), {});
 });
 
 test('escape_rate: escaped / decided merged items, per day, and the escapes', () => {
