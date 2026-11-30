@@ -266,6 +266,35 @@ export async function board_items(): Promise<BoardsRead> {
     return { ok: true, rows: copy.rows, fetched_at };
 }
 
+export interface SyncRow {
+    fetched_at: number;
+    pinged_at: number;
+    rows: number;
+    error: string;
+}
+
+/**
+ * The Admin page's look at the boards copy and the pinger (#79): the `board_sync` row, read
+ * with the app's read-only key. Not cached, so it says how things stand right now.
+ */
+export async function board_sync_row(): Promise<SyncRow | null> {
+    return (await read_sync(db())) as SyncRow | null;
+}
+
+export interface JudgeCost {
+    judged_at: string;
+    cost_usd: number | null;
+}
+
+/** Every project's judgments, only when and what each cost, for the Admin page (#79). */
+export async function judge_costs(): Promise<JudgeCost[]> {
+    'use cache';
+    cacheLife('minutes');
+    return (await db().query_all(TABLE.eval_results, {
+        fields: ['judged_at', 'cost_usd']
+    })) as JudgeCost[];
+}
+
 /** One page of a project's runs, newest first. */
 export async function runs_page(
     project: string,

@@ -131,7 +131,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   card above); a repo GitHub won't read is named and its stages come from the labels alone.
 - **Sign in** (#38, `lib/auth.mjs` pure and tested, `lib/session.ts` `server-only`, routes
   `app/auth/{login,callback,logout}`, the header's `components/account.tsx`: for the owner the
-  Agent button, then the login as a menu holding Sign out, `components/account-menu.tsx`, #71): a hand-written
+  Agent button, then the login as a menu holding Admin (#79) and Sign out, `components/account-menu.tsx`, #71): a hand-written
   GitHub OAuth flow, scope `public_repo`, with a random `state` in a 10-minute httpOnly cookie.
   Only `OWNER_LOGIN` (default `stevehetzl`) gets a session: a cookie with the login and token,
   AES-GCM-sealed (key: SHA-256 of `AUTH_SECRET`) with its expiry inside, httpOnly, Secure,
@@ -143,6 +143,19 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `session()` itself, never trust the header. The owner's OAuth App has the callback
   `https://console.stevehetzel.com/auth/callback` (README, "Signing in"), so sign in there;
   from the old `agent-evals-app.vercel.app` host GitHub refuses the `redirect_uri`.
+- **Admin** (#79, `app/admin/page.tsx`, its rules `lib/admin-health.mjs`, pure and tested):
+  owner only (`session()`; anyone else gets a card), linked from the account menu above Sign
+  out. One row per part, each `ok` / `warn` (Behind) / `down` / unknown when its read failed:
+  the **pinger** (`board_sync.pinged_at`, OK within `PINGER_OK_MS`, 2 min), the **boards copy**
+  (`fetched_at`: OK within 2 min, Behind to 15, then Down; a stored `error` is Down; its
+  `rows`), the **bridge** (`components/bridge-health.tsx` asks `/health` from the browser, as
+  the Agent panel does), the **hourly collect** (`collect_runs` in `lib/github-live.ts`: the
+  last 10 runs of `collect.yml` in this repo and the steps of the newest finished one, cached a
+  minute, with `GITHUB_READ_TOKEN` or unauthenticated since the repo is public; a failed run is
+  Down, one whose `Collect` step was skipped (no InvokeDB key) or over 2¼ h old Behind) and the
+  **judges** (`judge_costs()`: every project's `eval_results`, only `judged_at` and `cost_usd`;
+  the last judgment and this UTC month's spend against `JUDGE_CAP_USD`, Behind from 80%).
+  Read-only.
 - **The bridge** (#43, `bridge/`, read `bridge/README.md`): a small Node service on the owner's
   Mac mini that runs `claude -p` (the owner's Claude subscription) for the **Agent** panel
   (#44, #63; in the header on every page since #71), reachable only over the owner's Tailscale (`tailscale serve`, port 8443) and
@@ -157,7 +170,15 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   any, and the browser remembers only which is open (`agent-conversation`), so a reload keeps
   it. A message sent while Claude works is queued (pending, removable) and goes as the next
   turn, all queued at once (`take_queued`); the box grows from 2 lines to 10
-  (`composer_height`); both in `lib/agent-chat.mjs`. It's not part of the Next.js app or Vercel; pm2
+  (`composer_height`); both in `lib/agent-chat.mjs`. The CLI feel (#84), also there: Esc
+  stops a turn; ↑ / ↓ in an empty box recall earlier messages (`history_entries`,
+  `history_step`: this conversation's, then the ones this browser kept in `agent-history`,
+  `remember`); a reply's text and steps keep their streamed order (`parts`, `turn_parts`; a
+  stored turn shows its steps, then its text, since the bridge keeps them apart); `/new`,
+  `/resume` and `/clear` (`SLASH_COMMANDS`, `slash_menu`, `parse_slash`; `/clear` empties the
+  view, the conversation goes on). Replies are Markdown: `lib/markdown.mjs` reads them into
+  plain data that `components/markdown.tsx` renders as React elements, never as HTML, with
+  only http(s) and mailto links. It's not part of the Next.js app or Vercel; pm2
   runs it as `console-bridge`. **`bridge/` is a held path**: it decides what runs on the Mac.
   Never loosen its tool lists or checks without the owner.
 
@@ -166,7 +187,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
   `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs`,
-  `agent-chat.mjs`, `label-toggle.mjs` and `auth.mjs` are pure (a
+  `agent-chat.mjs`, `markdown.mjs`, `admin-health.mjs`, `status.mjs`, `label-toggle.mjs` and
+  `auth.mjs` are pure (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
   trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
   and the slowest items; a merged PR and what followed it → its escape, and work items → the
@@ -199,7 +221,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `/evals/<project>/evals` (#5: each judge's pass rate, its agreement with the hand labels, pass
   rates by week of the merge, the failed judgments with their reasoning), `/auth/login`,
   `/auth/callback` and `/auth/logout` (#38, sign in, below; the callback returns to `/`;
-  `/plan`, the Agent panel's first home, redirects to `/`) and `/about`
+  `/plan`, the Agent panel's first home, redirects to `/`), `/admin` (#79, owner only, below)
+  and `/about`
   (About: the data's source, the glossary, adding a project). Every Evals page opens with
   the Project menu (`components/project-picker.tsx`, from `app/evals/layout.tsx`; its links and
   the All table's sort are `lib/evals-nav.mjs`): a project keeps the current tab, All goes to
@@ -264,6 +287,12 @@ update, since the admin area refuses an admin's own account).
 
 ## How work is tracked
 
+- **A CLI session starts with `npm run status`** (#83, `scripts/status.mjs`, its formatting
+  `lib/status.mjs`, pure and tested): Work's view from InvokeDB's copy of the boards (Needs
+  you, In Progress, each board's next Todo, `(queued)` when labelled `agent`; `--board <n>`,
+  `--all`, `--json`), grouped by `lib/boards.mjs`'s own rules, no GitHub calls; it warns when
+  the copy is over 10 min old (the pinger may be down). The boards and Work are the live
+  status; the workspace HANDOFF holds decisions and what waits on the owner, not issues.
 - Issues in this repo, in priority order on the project board **agent-console**
   (https://github.com/users/stevehetzl/projects/2). "What's next" is the top `Todo` item. The
   board adds new open issues by itself (filter `is:issue is:open`).

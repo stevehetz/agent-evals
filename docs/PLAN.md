@@ -101,6 +101,9 @@ stricter or looser. Rules in `lib/judges.mjs`; the page is `/evals/<project>/eva
   and number are an open issue in InvokeDB's copy of the boards (read, never refreshed by it),
   then adds or removes the label with the owner's token. No InvokeDB write: the row shows
   GitHub's answer at once and the copy catches up on its next refresh.
+- **Admin** (`/admin`, #79, owner only, from the account menu): the health of the pinger, the
+  boards copy, the bridge, the hourly collect and the judges (rules in
+  `lib/admin-health.mjs`). Read-only to start.
 - A collector (a script, then a scheduled GitHub Action in this repo) pulls new runs since the
   last one, idempotent on `run_id`.
 - Later: a tracing SDK (`POST /api/traces`) for other agents; an InvokeDB webhook on
