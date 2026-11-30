@@ -16,18 +16,27 @@
 // run, its replies and the owner's messages (#98) render as Markdown (components/markdown.tsx,
 // never as HTML), and /new,
 // /resume and /clear work in the box (typing / lists them).
+//
+// Screenshots (#99): images pasted or dropped on the box are attached to the message (at most
+// 4, 5 MB each, checked by check_images) and sent to the bridge as base64 with it; the turn
+// shows them during the session, and a stored conversation only says how many there were.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import {
     apply_event,
+    check_images,
     composer_height,
     conversation_turns,
     conversation_when,
+    data_url_image,
     history_entries,
     history_step,
+    image_src,
+    MAX_IMAGES,
     parse_conversation_list,
     parse_slash,
     remember,
+    screenshots,
     slash_menu,
     SLASH_COMMANDS,
     take_queued,
@@ -43,14 +52,70 @@ interface Part {
     text: string;
 }
 
+interface Image {
+    media_type: string;
+    data: string;
+}
+
 interface Turn {
     role: 'you' | 'claude';
     text: string;
     tools: string[];
     parts?: Part[];
     drafts: Draft[];
+    // The owner's screenshots, during the session; a stored turn has only their count
+    images?: Image[];
+    image_count?: number;
     error?: string;
     done: boolean;
+}
+
+interface Queued {
+    text: string;
+    images: Image[];
+}
+
+/** A pasted or dropped file as the image the bridge takes, or null if it can't be read. */
+function read_image(file: File): Promise<Image | null> {
+    return new Promise(done => {
+        const r = new FileReader();
+        r.onload = () => done(data_url_image(typeof r.result === 'string' ? r.result : '') as Image | null);
+        r.onerror = () => done(null);
+        r.readAsDataURL(file);
+    });
+}
+
+/** A message's screenshots as small thumbnails; a click opens one full size in the panel. */
+function Thumbs({ images, onOpen, onRemove }: { images: Image[]; onOpen: (src: string) => void; onRemove?: (i: number) => void }) {
+    return (
+        <ul className="agent-thumbs">
+            {images.map((img, i) => {
+                const src = image_src(img);
+                return (
+                    <li key={i}>
+                        <button
+                            type="button"
+                            className="agent-thumb"
+                            onClick={() => onOpen(src)}
+                            title="Open full size"
+                            aria-label={`Screenshot ${i + 1}, open full size`}
+                            style={{ backgroundImage: `url("${src}")` }}
+                        />
+                        {onRemove && (
+                            <button
+                                type="button"
+                                className="agent-thumb-remove"
+                                aria-label={`Remove screenshot ${i + 1}`}
+                                onClick={() => onRemove(i)}
+                            >
+                                ×
+                            </button>
+                        )}
+                    </li>
+                );
+            })}
+        </ul>
+    );
 }
 
 interface Listed {
@@ -109,7 +174,12 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
     const [conversationId, setConversationId] = useState<string | null>(null);
     const [running, setRunning] = useState(false);
     // Messages sent while Claude works, oldest first: the next turn
-    const [queue, setQueue] = useState<string[]>([]);
+    const [queue, setQueue] = useState<Queued[]>([]);
+    // The screenshots attached to the message being written (#99), why some weren't, and the
+    // one open full size
+    const [attached, setAttachedState] = useState<Image[]>([]);
+    const [imageError, setImageError] = useState('');
+    const [viewing, setViewing] = useState<string | null>(null);
     // The past conversations, when the list is showing
     const [listing, setListing] = useState<Listed[] | null>(null);
     const [listError, setListError] = useState('');
@@ -168,11 +238,28 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
     }, [prompt, status, listing]);
 
     // The queue and the open conversation are read when a turn ends, so they're kept in refs too
-    const queued = useRef<string[]>([]);
-    const setQueued = (next: string[]) => {
+    const queued = useRef<Queued[]>([]);
+    const setQueued = (next: Queued[]) => {
         queued.current = next;
         setQueue(next);
     };
+    // The attached screenshots too, so two quick pastes count each other's
+    const attachedRef = useRef<Image[]>([]);
+    const setAttached = (next: Image[]) => {
+        attachedRef.current = next;
+        setAttachedState(next);
+    };
+
+    /** Attaches the images among pasted or dropped files, saying why any were left out. */
+    async function add_files(files: File[]) {
+        const { take, error } = check_images(attachedRef.current.length, files);
+        setImageError(error || '');
+        const read = (await Promise.all(take.map(read_image))).filter((x): x is Image => x !== null);
+        if (read.length < take.length) setImageError(e => `${e ? `${e} ` : ''}A screenshot couldn’t be read.`);
+        const all = [...attachedRef.current, ...read];
+        if (all.length > MAX_IMAGES) setImageError(`At most ${MAX_IMAGES} screenshots a message.`);
+        setAttached(all.slice(0, MAX_IMAGES));
+    }
     const conversation = useRef<string | null>(null);
     const setConversation = useCallback((id: string | null) => {
         conversation.current = id;
@@ -234,12 +321,16 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
     };
 
     /** POST /plan; a bridge still finishing a stopped turn says busy (429) for a moment. */
-    async function post_plan(text: string, signal: AbortSignal): Promise<Response> {
+    async function post_plan(text: string, images: Image[], signal: AbortSignal): Promise<Response> {
         for (let tries = 0; ; tries++) {
             const res = await fetch(`${bridge}/plan`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ prompt: text, conversation_id: conversation.current }),
+                body: JSON.stringify({
+                    prompt: text,
+                    ...(images.length ? { images } : {}),
+                    conversation_id: conversation.current
+                }),
                 signal
             });
             if (res.status !== 429 || tries >= 7) return res;
@@ -248,19 +339,19 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
         }
     }
 
-    async function run(text: string) {
+    async function run(text: string, images: Image[] = []) {
         const mine = generation.current;
         setRunning(true);
         setTurns(all => [
             ...all,
-            { role: 'you', text, tools: [], drafts: [], done: true },
+            { role: 'you', text, tools: [], drafts: [], ...(images.length ? { images } : {}), done: true },
             { role: 'claude', text: '', tools: [], drafts: [], done: false }
         ]);
         const c = new AbortController();
         abort.current = c;
         let lost = false;
         try {
-            const res = await post_plan(text, c.signal);
+            const res = await post_plan(text, images, c.signal);
             if (!res.ok || !res.body) {
                 // The bridge no longer has this conversation: the next message starts a new one
                 if (res.status === 404 && generation.current === mine) setConversation(null);
@@ -297,14 +388,22 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                 setRunning(false);
                 if (lost && queued.current.length) {
                     // The bridge is out of reach: what was queued goes back in the box, not lost
-                    const back = queued.current.join('\n\n');
+                    const back = queued.current
+                        .map(q => q.text)
+                        .filter(Boolean)
+                        .join('\n\n');
+                    const shots = [...queued.current.flatMap(q => q.images), ...attachedRef.current];
                     setQueued([]);
-                    setPrompt(p => (p.trim() ? `${back}\n\n${p}` : back));
+                    setPrompt(p => (p.trim() ? (back ? `${back}\n\n${p}` : p) : back));
+                    if (shots.length > MAX_IMAGES) {
+                        setImageError(`At most ${MAX_IMAGES} screenshots a message; ${shots.length - MAX_IMAGES} left out.`);
+                    }
+                    setAttached(shots.slice(0, MAX_IMAGES));
                 } else if (queued.current.length) {
-                    // What was sent meanwhile goes as the next turn
+                    // What was sent meanwhile goes as the next turn, its screenshots together
                     const next = take_queued(queued.current);
                     setQueued(next.rest);
-                    void run(next.prompt);
+                    void run(next.prompt, next.images as Image[]);
                 }
             }
         }
@@ -329,8 +428,11 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
 
     function send() {
         const text = prompt.trim();
-        if (!text) return;
-        const slash = parse_slash(text);
+        const images = attachedRef.current;
+        // A message may be screenshots alone (#99)
+        if (!text && !images.length) return;
+        // With screenshots attached it's a message, never a command
+        const slash = images.length ? null : parse_slash(text);
         if (slash && 'command' in slash) return command(slash.command);
         if (slash) {
             const known = SLASH_COMMANDS.map(c => `/${c.name}`).join(', ');
@@ -339,10 +441,16 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
         }
         setPrompt('');
         setNote('');
+        setAttached([]);
+        setImageError('');
         recalled.current = -1;
         save_history(remember(load_history(), text));
-        if (running) setQueued([...queued.current, text]);
-        else void run(text);
+        if (running) setQueued([...queued.current, { text, images }]);
+        else void run(text, images);
+    }
+
+    function pasted_or_dropped(files: FileList | null | undefined): File[] {
+        return files ? Array.from(files) : [];
     }
 
     const menu = slash_menu(prompt);
@@ -497,8 +605,12 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
         <div
             className="agent-chat"
             onKeyDown={e => {
-                // Esc stops the turn, as Stop does
-                if (e.key === 'Escape' && running) {
+                // Esc closes a screenshot open full size, else stops the turn, as Stop does
+                if (e.key === 'Escape' && viewing) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setViewing(null);
+                } else if (e.key === 'Escape' && running) {
                     e.preventDefault();
                     stop();
                 }
@@ -519,7 +631,12 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                     if (t.role === 'you') {
                         return (
                             <li key={i} className="plan-turn you">
-                                <Markdown text={t.text} />
+                                {t.images?.length ? (
+                                    <Thumbs images={t.images} onOpen={setViewing} />
+                                ) : t.image_count ? (
+                                    <div className="plan-shots">{screenshots(t.image_count)}</div>
+                                ) : null}
+                                {t.text && <Markdown text={t.text} />}
                             </li>
                         );
                     }
@@ -553,7 +670,8 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                 {turns.length > 0 && note && <li className="agent-note-line">{note}</li>}
                 {queue.map((q, i) => (
                     <li key={`q${i}`} className="plan-turn you pending">
-                        <div className="plan-text">{q}</div>
+                        {q.images.length > 0 && <Thumbs images={q.images} onOpen={setViewing} />}
+                        {q.text && <div className="plan-text">{q.text}</div>}
                         <div className="plan-pending">
                             Sends when Claude finishes ·{' '}
                             <button type="button" className="link-button" onClick={() => setQueued(unqueue(queued.current, i))}>
@@ -564,13 +682,52 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                 ))}
             </ol>
 
+            {viewing && (
+                <div
+                    className="agent-viewer"
+                    role="dialog"
+                    aria-label="Screenshot"
+                    onClick={() => setViewing(null)}
+                >
+                    <div className="agent-viewer-image" style={{ backgroundImage: `url("${viewing}")` }} />
+                    <button type="button" className="agent-viewer-close" aria-label="Close" autoFocus>
+                        ×
+                    </button>
+                </div>
+            )}
+
             <form
                 className="agent-input"
                 onSubmit={e => {
                     e.preventDefault();
                     send();
                 }}
+                onDragOver={e => {
+                    // Files can be dropped on the box (#99)
+                    if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+                }}
+                onDrop={e => {
+                    const files = pasted_or_dropped(e.dataTransfer.files);
+                    if (!files.length) return;
+                    e.preventDefault();
+                    void add_files(files);
+                }}
             >
+                {attached.length > 0 && (
+                    <Thumbs
+                        images={attached}
+                        onOpen={setViewing}
+                        onRemove={i => {
+                            setAttached(attachedRef.current.filter((_, j) => j !== i));
+                            setImageError('');
+                        }}
+                    />
+                )}
+                {imageError && (
+                    <p className="plan-error agent-image-error" role="alert">
+                        {imageError}
+                    </p>
+                )}
                 {menu.length > 0 && (
                     <ul className="agent-slash" id="agent-slash-menu" role="listbox" aria-label="Commands">
                         {menu.map((c, j) => (
@@ -600,6 +757,13 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                             setPick(0);
                         }}
                         onKeyDown={on_key}
+                        onPaste={e => {
+                            // A pasted screenshot is attached; pasted text goes in the box as before
+                            const files = pasted_or_dropped(e.clipboardData.files);
+                            if (!files.length) return;
+                            e.preventDefault();
+                            void add_files(files);
+                        }}
                         aria-controls={menu.length ? 'agent-slash-menu' : undefined}
                         placeholder={
                             running
@@ -625,12 +789,12 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                             </svg>
                         </button>
                     )}
-                    {(!running || prompt.trim()) && (
+                    {(!running || prompt.trim() || attached.length > 0) && (
                         <button
                             type="submit"
                             className="agent-send"
                             aria-label={running ? 'Send next' : 'Send'}
-                            disabled={!prompt.trim()}
+                            disabled={!prompt.trim() && !attached.length}
                         >
                             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
                                 <path
@@ -655,7 +819,8 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                         </button>
                     </span>
                     <span className="agent-keys">
-                        <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · <kbd>/</kbd> commands
+                        <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · <kbd>/</kbd> commands ·
+                        paste a screenshot
                         {running && (
                             <>
                                 {' '}

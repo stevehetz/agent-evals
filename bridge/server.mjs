@@ -16,6 +16,7 @@ import {
     MAX_BODY,
     begin_turn,
     claude_args,
+    claude_stdin,
     conversation_list,
     cors_headers,
     extract_drafts,
@@ -144,7 +145,7 @@ const server = http.createServer(async (req, res) => {
     } else {
         conv = { ...new_conversation(randomUUID(), Date.now()), session_id: plan.session_id };
     }
-    conv = begin_turn(conv, plan.prompt, Date.now());
+    conv = begin_turn(conv, plan.prompt, Date.now(), plan.images.length);
     save_conversation(conv);
     busy = true;
 
@@ -160,9 +161,9 @@ const server = http.createServer(async (req, res) => {
         stdio: ['pipe', 'pipe', 'pipe'],
         env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: 'bridge' }
     });
-    // The prompt goes on stdin, never as an argument (claude_args says why)
+    // The prompt (and any images, #99) goes on stdin, never as an argument (claude_args says why)
     child.stdin.on('error', () => {});
-    child.stdin.end(plan.prompt);
+    child.stdin.end(claude_stdin(plan));
 
     // The response ends once (finish); the bridge is free again only when claude has exited.
     // Every event the console gets is recorded in the conversation too, and saved (text only
