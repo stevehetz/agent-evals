@@ -29,6 +29,7 @@ jobs:
   resolve:
     uses: stevehetzl/agent-pipeline/.github/workflows/resolve.yml@v1
     with:
+      owner_prs: true # also resolve the owner's own PRs (agent-pipeline#13)
       pr: ${{ inputs.pr }}
       node_version: '22'
       checks: >-
