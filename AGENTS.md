@@ -60,6 +60,25 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   place the SDK is used; tests never call the model. **InvokeDB refuses a string cell over
   2,000 characters**: `fit_details` shortens a judge's quotes (and only then drops list
   entries, counted in `omitted`) so `details` fits, and `reasoning` is clipped.
+- **The replay runner** (#105, part of #86; `scripts/replay.mjs`, its pure rules in
+  `lib/replay.mjs`): `npm run replay -- --dataset replay-v1 --label <name> --ref <agent-pipeline
+  ref> [--model <id>] [--case <case id>] [--timeout <min>] [--dry-run]`, run by hand by the
+  owner (before a `v1` move that changes behaviour, a model switch, after a big Claude Code
+  release; not scheduled). It reads the dataset's `eval_cases` (the read-only key is enough)
+  and, per case in turn, pushes the source tree at the case's base commit (`read_case`: the
+  full sha) as one fresh commit to `replay/<label>/<case>` (`replay_branch`) in
+  `stevehetzl/pipeline-sandbox` (`SANDBOX_REPO`, private), leaving out the source's workflows
+  and every `.env*` file (`dropped_paths`) and putting in the sandbox's own workflows with each
+  `stevehetzl/agent-pipeline/...@v1` on `--ref` and, where the reusable workflow at that ref
+  declares a `model` input (`declares_input`), `model:` set (`rewrite_callers`); opens the
+  case's issue there (`replay_issue`, ending with the `replay:<label>:<case>` marker in a code
+  span, so the case id doesn't mention the source issue); dispatches `implement.yml` on the
+  branch (a dispatched workflow runs the branch's own workflow files); waits for it, finds its
+  PR (`pr_for_issue`) and waits for its review (`review_verdict`); prints a line per case
+  (`case_line`). A case whose branch exists is skipped (a label is used once). It never pushes
+  to or opens anything in a source repo. Pushing workflow files needs a token with the
+  **`workflow` scope** (the owner's `gh`); agents can't reach the sandbox, so they only use
+  `--dry-run`, which prints every step and writes nothing.
 - **Hand labels** (`labels` table): `npm run judge -- --sample-labels N` adds N finished PRs
   spread over time, one row per judge with `passed` empty; the owner fills in 1 or 0 (and a
   `note`) in InvokeDB's grid. `lib/eval-stats.mjs` turns them into each judge's agreement
@@ -219,7 +238,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
   `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs`,
   `agent-chat.mjs`, `markdown.mjs`, `admin-health.mjs`, `status.mjs`, `label-toggle.mjs`,
-  `replay.mjs` (#104: the replay suite's cases, their pick and rows, two labels compared),
+  `replay.mjs` (#104: the replay suite's cases, their pick and rows, two labels compared; #105: the runner's branch, caller rewrite and issue),
   `issue-create.mjs` (but its `file_issue`, given a `fetch`) and `auth.mjs` are pure (as are
   `live-copy.mjs`'s `live_rows`, `live_from_rows` and `diff_live`) (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
