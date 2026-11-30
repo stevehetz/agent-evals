@@ -196,8 +196,9 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   never trust the header; there are two: the `agent` toggle (#39, above) and Create (below).
 - **Create** (#45, `lib/issue-create.mjs` pure and tested, the Server Action
   `lib/issue-actions.ts`, the cards `components/draft-batch.tsx`): each draft card in the Agent
-  panel has Create, a "Hand to agents" toggle (adds `agent`) and, with several drafts, a
-  checkbox to leave it out; below them Create all and Create all + hand to agents file the
+  panel has two buttons, Create and Create and Assign Agent (adds `agent`, #125) and, with
+  several drafts, a checkbox to leave it out; below them Create all and Create all and Assign
+  Agent file the
   checked ones in the order shown, each in its own repo. The action checks `session()` and
   takes the repo only if a stored `board_items` row has it (`check_draft`), then posts the
   issue with the owner's token, never retried, after looking for an open issue of the same
