@@ -255,3 +255,13 @@ test('changed_fields compares dates to the minute and skips nulls', () => {
         { outcome: 'merged' }
     );
 });
+
+test('changed_fields: an empty stored number differs from 0 (#137)', () => {
+    for (const before of [null, undefined, '']) {
+        assert.deepEqual(changed_fields({ pr: 5, escaped: before }, { pr: 5, escaped: 0 }), {
+            escaped: 0
+        });
+    }
+    assert.deepEqual(changed_fields({ pr: 5, escaped: 0 }, { pr: 5, escaped: 0 }), {});
+    assert.deepEqual(changed_fields({ pr: 5, escaped: '0' }, { pr: 5, escaped: 0 }), {});
+});
