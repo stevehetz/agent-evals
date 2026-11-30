@@ -1183,7 +1183,9 @@ a.pager-link:hover {
 /* The owner's messages as bubbles on the right; Claude's as plain text */
 .plan-turn.you {
     display: flex;
-    justify-content: flex-end;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
 }
 .plan-turn.you .plan-text {
     max-width: 85%;
@@ -1554,10 +1556,99 @@ a.pager-link:hover {
     flex-direction: column;
 }
 .agent-chat {
+    position: relative;
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
+}
+/* Screenshots (#99): thumbnails above the box and in the owner's messages */
+.agent-thumbs {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.agent-input > .agent-thumbs {
+    justify-content: flex-start;
+    margin-bottom: 6px;
+}
+.agent-thumbs li {
+    position: relative;
+}
+.agent-thumb {
+    display: block;
+    width: 64px;
+    height: 48px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background-color: var(--surface);
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+    cursor: zoom-in;
+}
+.agent-thumb-remove {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 12px;
+    line-height: 1;
+}
+.agent-image-error {
+    margin: 0 0 6px;
+    font-size: 12px;
+}
+/* A stored message's screenshots, which the bridge doesn't keep: only how many */
+.plan-shots {
+    padding: 2px 10px;
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    font-size: 12px;
+    color: var(--ink-2);
+}
+/* A screenshot full size, over the chat; a click or Esc closes it */
+.agent-viewer {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    padding: 12px;
+    background: color-mix(in srgb, var(--page) 92%, transparent);
+    cursor: zoom-out;
+}
+.agent-viewer-image {
+    width: 100%;
+    height: 100%;
+    background-position: center;
+    background-size: contain;
+    background-repeat: no-repeat;
+}
+.agent-viewer-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 16px;
+    line-height: 1;
 }
 .agent-chat .plan-turns {
     flex: 1;

@@ -32,6 +32,12 @@ browser (on the tailnet) ──HTTPS──▶ tailscale serve :8443 ──▶ 12
   sign-in (#45). Claude never writes to GitHub.
 - One plan at a time (a second gets 429), 5 minutes at most per turn, prompts up to 8,000
   characters. Closing the browser stops the run.
+- **Screenshots (#99):** a message may carry up to 4 images (PNG, JPEG, GIF or WebP, 5 MB
+  each decoded, Claude's per-image limit), so a request body may be up to 28 MB
+  (`MAX_BODY`: 4 × 5 MB as base64 plus the prompt). A turn with images runs `claude` with
+  `--input-format stream-json` and writes one user message on stdin (the images, then the
+  prompt as text); a text-only turn writes the prompt as plain text, as before. Only how many
+  images a message had is kept in its conversation, never the images.
 - **It keeps the conversations (#80)**, one JSON file each (`<id>.json`, mode 600) in
   `BRIDGE_CONVERSATIONS` (default `~/.console-bridge/conversations`, beside the empty work
   folder, never in it, and outside every repo, so Claude can't read them): the owner's
@@ -50,10 +56,13 @@ browser (on the tailnet) ──HTTPS──▶ tailscale serve :8443 ──▶ 12
 - `GET /conversations` → `{ conversations: [{ id, title, created_at, updated_at, messages }] }`,
   the newest activity first (200 at most).
 - `GET /conversations/<id>` → the whole conversation: `{ id, title, created_at, updated_at,
-  session_id, turns: [{ role: 'you', text, at } | { role: 'claude', text, tools, drafts, error,
-  cost_usd, at }] }`; 404 when there's none.
-- `POST /plan` with `{ "prompt": "...", "conversation_id"?: "<uuid>", "session_id"?: "<uuid>" }`
-  (a `repo` is ignored): a `conversation_id` continues that conversation, resuming its session
+  session_id, turns: [{ role: 'you', text, images?, at } | { role: 'claude', text, tools, drafts,
+  error, cost_usd, at }] }` (`images`: how many screenshots the message had); 404 when there's
+  none.
+- `POST /plan` with `{ "prompt": "...", "images"?: [{ "media_type": "image/png", "data":
+  "<base64, no data: prefix>" }], "conversation_id"?: "<uuid>", "session_id"?: "<uuid>" }`
+  (a `repo` is ignored; `prompt` may be empty when there are images; a bad image, more than 4,
+  or one over 5 MB is a 400): a `conversation_id` continues that conversation, resuming its session
   (404 when there's none); without one a new conversation starts (resuming `session_id` when
   given) → server-sent events: `conversation` (`id`, `title`: first, the conversation to send
   next turn), `session` (Claude's session id), `text` (`delta`), `tool` (`name`,

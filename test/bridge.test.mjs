@@ -14,7 +14,11 @@ import {
     allowed_tools,
     repo_list,
     MAX_PROMPT,
+    MAX_BODY,
+    MAX_IMAGE_BYTES,
+    base64_bytes,
     claude_args,
+    claude_stdin,
     cors_headers,
     extract_drafts,
     plan_request,
@@ -69,7 +73,7 @@ test('cors_headers only for allowed origins', () => {
 });
 
 test('plan_request checks the prompt and the session id; no repo (#63)', () => {
-    const none = { session_id: null, conversation_id: null };
+    const none = { images: [], session_id: null, conversation_id: null };
     assert.deepEqual(plan_request({ prompt: '  Add a thing  ' }), { prompt: 'Add a thing', ...none });
     // A repo sent anyway is ignored: Claude works it out, and can only read the bridge's repos
     assert.deepEqual(plan_request({ repo: '../etc', prompt: 'x' }), { prompt: 'x', ...none });
@@ -81,6 +85,77 @@ test('plan_request checks the prompt and the session id; no repo (#63)', () => {
     assert.throws(() => plan_request({ prompt: '   ' }), /empty/);
     assert.throws(() => plan_request({ prompt: 'x'.repeat(MAX_PROMPT + 1) }), /over/);
     assert.throws(() => plan_request({ prompt: 'x', session_id: '--dangerously' }), /UUID/);
+});
+
+test('plan_request checks images: types, base64, size, count; an empty prompt with images (#99)', () => {
+    const png = { media_type: 'image/png', data: Buffer.from('a png').toString('base64') };
+    assert.deepEqual(plan_request({ prompt: 'What is this?', images: [png] }).images, [png]);
+    // Images only: the prompt may be empty
+    const only = plan_request({ prompt: '  ', images: [png] });
+    assert.equal(only.prompt, '');
+    assert.equal(only.images.length, 1);
+    for (const t of ['image/jpeg', 'image/gif', 'image/webp']) {
+        assert.equal(plan_request({ images: [{ ...png, media_type: t }] }).images[0].media_type, t);
+    }
+    // Extra fields aren't kept
+    assert.deepEqual(plan_request({ images: [{ ...png, name: 'x.png' }] }).images, [png]);
+    assert.deepEqual(plan_request({ prompt: 'x', images: null }).images, []);
+    assert.throws(() => plan_request({ prompt: 'x', images: 'abc' }), /array/);
+    assert.throws(() => plan_request({ images: [] }), /empty/);
+    assert.throws(() => plan_request({ images: [png, png, png, png, png] }), /at most 4/);
+    assert.equal(plan_request({ images: [png, png, png, png] }).images.length, 4);
+    assert.throws(() => plan_request({ images: [null] }), /media_type, data/);
+    assert.throws(() => plan_request({ images: [{ ...png, media_type: 'image/svg+xml' }] }), /PNG, JPEG, GIF or WebP/);
+    assert.throws(() => plan_request({ images: [{ media_type: 'image/png' }] }), /base64/);
+    assert.throws(() => plan_request({ images: [{ ...png, data: `data:image/png;base64,${png.data}` }] }), /base64/);
+    assert.throws(() => plan_request({ images: [{ ...png, data: 'abc' }] }), /base64/);
+    assert.throws(() => plan_request({ images: [{ ...png, data: 'ab$=' }] }), /base64/);
+    // 5 MB decoded is allowed, a byte more isn't
+    const b64 = n => Buffer.alloc(n).toString('base64');
+    assert.equal(base64_bytes(b64(MAX_IMAGE_BYTES)), MAX_IMAGE_BYTES);
+    assert.equal(base64_bytes(b64(1)), 1);
+    assert.equal(base64_bytes(b64(2)), 2);
+    assert.equal(plan_request({ images: [{ ...png, data: b64(MAX_IMAGE_BYTES) }] }).images.length, 1);
+    assert.throws(() => plan_request({ images: [{ ...png, data: b64(MAX_IMAGE_BYTES + 1) }] }), /over 5 MB/);
+    // The body fits 4 images at the limit, and the longest prompt
+    const body = JSON.stringify({
+        prompt: '\u0001'.repeat(MAX_PROMPT),
+        conversation_id: ID,
+        images: Array(4).fill({ media_type: 'image/webp', data: b64(MAX_IMAGE_BYTES) })
+    });
+    assert.ok(Buffer.byteLength(body) <= MAX_BODY, `${Buffer.byteLength(body)} > ${MAX_BODY}`);
+    assert.ok(MAX_BODY <= 29 * 1024 * 1024);
+});
+
+test('claude_stdin: the prompt as text, or with images one stream-json user message (#99)', () => {
+    assert.equal(claude_stdin({ prompt: '- a list', images: [] }), '- a list');
+    const img = { media_type: 'image/png', data: 'AAAA' };
+    const line = claude_stdin({ prompt: 'What is this?', images: [img] });
+    assert.ok(line.endsWith('\n'));
+    assert.deepEqual(JSON.parse(line), {
+        type: 'user',
+        message: {
+            role: 'user',
+            content: [
+                { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } },
+                { type: 'text', text: 'What is this?' }
+            ]
+        }
+    });
+    // No empty text block when there's no prompt
+    assert.deepEqual(JSON.parse(claude_stdin({ prompt: '', images: [img, img] })).message.content.map(b => b.type), [
+        'image',
+        'image'
+    ]);
+    // Only a turn with images reads stream-json; everything else in the command is the same
+    const plain = claude_args({ prompt: 'x', images: [], session_id: ID }, S, '');
+    const with_images = claude_args({ prompt: 'x', images: [img], session_id: ID }, S, '');
+    assert.ok(!plain.includes('--input-format'));
+    assert.equal(with_images[with_images.indexOf('--input-format') + 1], 'stream-json');
+    assert.deepEqual(
+        with_images.filter((a, i) => a !== '--input-format' && with_images[i - 1] !== '--input-format'),
+        plain
+    );
 });
 
 test('claude_args: read-only tools, nothing asked, no settings or MCP, resume when given', () => {
@@ -273,6 +348,12 @@ test('a conversation records its turns and session from the events (#80)', () =>
     assert.equal(c.turns.length, 4);
     assert.equal(c.turns[1].error, null);
     assert.equal(c.turns[3].error, 'Stopped.');
+    // A message's images are kept as a count, never their data (#99); an image-only first
+    // message gives the title
+    const shot = begin_turn(new_conversation(ID, t0), '', t0, 2);
+    assert.deepEqual(shot.turns[0], { role: 'you', text: '', images: 2, at: '2026-11-29T10:00:00.000Z' });
+    assert.equal(shot.title, '2 screenshots');
+    assert.ok(!('images' in c.turns[0]));
     // Nothing to record into before a turn begins
     const fresh = new_conversation(ID, t0);
     assert.equal(record_event(fresh, { type: 'text', delta: 'x' }), fresh);

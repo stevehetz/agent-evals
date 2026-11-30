@@ -6,7 +6,13 @@ import os from 'node:os';
 import path from 'node:path';
 
 export const MAX_PROMPT = 8000; // characters
-export const MAX_BODY = 16 * 1024; // bytes
+/** Screenshots a message may carry (#99): these types, at most MAX_IMAGES, each MAX_IMAGE_BYTES decoded. */
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+export const MAX_IMAGES = 4;
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // Claude's per-image limit
+// 4 images of 5 MB as base64 (4/3 larger) is about 26.7 MB; with the prompt and the JSON, 28 MB
+export const MAX_BODY = 28 * 1024 * 1024; // bytes
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // owner/name, neither part starting with a dot (so never `.` or `..`)
 const REPO = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
@@ -91,23 +97,53 @@ export function refuse(headers, s) {
     return null;
 }
 
+/** How many bytes a (valid, padded) base64 string decodes to. */
+export function base64_bytes(data) {
+    const pad = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
+    return (data.length / 4) * 3 - pad;
+}
+
 /**
- * A /plan request body checked: { prompt, conversation_id?, session_id? }. No repo: Claude
- * works out which of the bridge's repos the owner means (#63). A conversation_id continues
- * that conversation (#80; its own session is resumed); without one a new conversation starts,
- * resuming session_id when given. Throws with what's wrong.
- * @returns {{ prompt: string, session_id: string | null, conversation_id: string | null }}
+ * A request's images checked (#99): an array of { media_type, data }, data being base64 with
+ * no `data:` prefix. Throws with what's wrong.
+ * @returns {{ media_type: string, data: string }[]}
+ */
+export function plan_images(images) {
+    if (images === undefined || images === null) return [];
+    if (!Array.isArray(images)) throw new Error('images must be an array');
+    if (images.length > MAX_IMAGES) throw new Error(`at most ${MAX_IMAGES} images a message`);
+    return images.map((img, i) => {
+        const n = `image ${i + 1}`;
+        if (!img || typeof img !== 'object') throw new Error(`${n} must be { media_type, data }`);
+        if (!IMAGE_TYPES.includes(img.media_type)) throw new Error(`${n} must be PNG, JPEG, GIF or WebP`);
+        const data = img.data;
+        if (typeof data !== 'string' || !data || data.length % 4 !== 0 || !BASE64.test(data)) {
+            throw new Error(`${n} is not valid base64`);
+        }
+        if (base64_bytes(data) > MAX_IMAGE_BYTES) throw new Error(`${n} is over ${MAX_IMAGE_BYTES / 1024 / 1024} MB`);
+        return { media_type: img.media_type, data };
+    });
+}
+
+/**
+ * A /plan request body checked: { prompt, images?, conversation_id?, session_id? }. No repo:
+ * Claude works out which of the bridge's repos the owner means (#63). A conversation_id
+ * continues that conversation (#80; its own session is resumed); without one a new
+ * conversation starts, resuming session_id when given. The prompt may be empty when there are
+ * images (#99, `plan_images`). Throws with what's wrong.
+ * @returns {{ prompt: string, images: { media_type: string, data: string }[], session_id: string | null, conversation_id: string | null }}
  */
 export function plan_request(body) {
     if (!body || typeof body !== 'object') throw new Error('expected a JSON object');
     const prompt = String(body.prompt || '').trim();
-    if (!prompt) throw new Error('prompt is empty');
+    const images = plan_images(body.images);
+    if (!prompt && !images.length) throw new Error('prompt is empty');
     if (prompt.length > MAX_PROMPT) throw new Error(`prompt is over ${MAX_PROMPT} characters`);
     const session_id = body.session_id ? String(body.session_id) : null;
     if (session_id && !UUID.test(session_id)) throw new Error('session_id must be a UUID');
     const conversation_id = body.conversation_id ? String(body.conversation_id) : null;
     if (conversation_id && !UUID.test(conversation_id)) throw new Error('conversation_id must be a UUID');
-    return { prompt, session_id, conversation_id };
+    return { prompt, images, session_id, conversation_id };
 }
 
 /** A Claude Code permission rule for everything under an absolute folder: `//abs/path/**`. */
@@ -147,16 +183,18 @@ export function repo_list(s) {
 
 /**
  * The `claude` arguments for a planning turn (a new conversation, or `--resume` of one). The
- * prompt is not among them: it goes on stdin, so a prompt starting with `-` (a Markdown list)
- * can't be read as an option.
+ * prompt is not among them: it goes on stdin (`claude_stdin`), so a prompt starting with `-` (a
+ * Markdown list) can't be read as an option. A turn with images (#99) reads its stdin as
+ * stream-json: one user message.
  */
-export function claude_args({ session_id }, s, system_prompt) {
+export function claude_args({ session_id, images }, s, system_prompt) {
     const args = [
         '-p',
         '--output-format',
         'stream-json',
         '--verbose',
         '--include-partial-messages',
+        ...(images?.length ? ['--input-format', 'stream-json'] : []),
         '--tools',
         TOOLS.join(','),
         '--allowedTools',
@@ -176,6 +214,25 @@ export function claude_args({ session_id }, s, system_prompt) {
     if (s.model) args.push('--model', s.model);
     if (session_id) args.push('--resume', session_id);
     return args;
+}
+
+/**
+ * What a turn writes on claude's stdin before closing it: the prompt as plain text, or for a
+ * turn with images (#99, `--input-format stream-json`) one user message, the images first, then
+ * the prompt (left out when empty: the API refuses an empty text block).
+ */
+export function claude_stdin({ prompt, images }) {
+    if (!images?.length) return prompt;
+    const content = [
+        ...images.map(({ media_type, data }) => ({ type: 'image', source: { type: 'base64', media_type, data } })),
+        ...(prompt ? [{ type: 'text', text: prompt }] : [])
+    ];
+    return `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`;
+}
+
+/** "1 screenshot" / "3 screenshots". */
+export function screenshots(n) {
+    return `${n} screenshot${n === 1 ? '' : 's'}`;
 }
 
 /**
@@ -300,17 +357,18 @@ export function new_conversation(id, now) {
 
 /**
  * A conversation with a turn begun: the owner's message, and Claude's reply, empty until the
- * events fill it in (`record_event`). The first message gives the title.
+ * events fill it in (`record_event`). The first message gives the title. Of the message's
+ * images (#99) only how many is kept, never their data.
  */
-export function begin_turn(conv, prompt, now) {
+export function begin_turn(conv, prompt, now, images = 0) {
     const at = new Date(now).toISOString();
     return {
         ...conv,
-        title: conv.title || conversation_title(prompt),
+        title: conv.title || conversation_title(prompt || (images ? screenshots(images) : '')),
         updated_at: at,
         turns: [
             ...conv.turns,
-            { role: 'you', text: prompt, at },
+            { role: 'you', text: prompt, ...(images ? { images } : {}), at },
             { role: 'claude', text: '', tools: [], drafts: [], error: null, cost_usd: null, at }
         ]
     };

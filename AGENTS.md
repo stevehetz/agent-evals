@@ -201,7 +201,13 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   view, the conversation goes on). Replies and the owner's messages (#98; queued ones stay
   plain) are Markdown, GFM pipe tables included (aligned per column, a wide one scrolling
   sideways): `lib/markdown.mjs` reads them into plain data that `components/markdown.tsx`
-  renders as React elements, never as HTML, with only http(s) and mailto links. It's not part of the Next.js app or Vercel; pm2
+  renders as React elements, never as HTML, with only http(s) and mailto links. **Screenshots**
+  (#99): an image pasted or dropped on the box is attached (thumbnails with ×; `check_images`:
+  PNG, JPEG, GIF or WebP, 5 MB each, 4 a message, queued messages' combined by `take_queued`)
+  and sent as `images: [{ media_type, data }]` (base64) with the prompt, which may then be
+  empty; the bridge checks them again (`plan_images`, a 400; `MAX_BODY` 28 MB), runs a turn
+  with images with `--input-format stream-json` (`claude_stdin`) and keeps only their count
+  (`images` on the owner's turn), so a reloaded conversation says "N screenshots". It's not part of the Next.js app or Vercel; pm2
   runs it as `console-bridge`. **`bridge/` is a held path**: it decides what runs on the Mac.
   Never loosen its tool lists or checks without the owner.
 
