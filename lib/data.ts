@@ -9,6 +9,7 @@ import { copy_state } from './boards.mjs';
 import { one_per_item, read_sync, refresh_boards } from './boards-sync.mjs';
 import { GitHub } from './github.mjs';
 import { InvokeDB } from './invokedb.mjs';
+import { live_from_rows, NO_LIVE } from './live-copy.mjs';
 import { active_projects } from './projects.mjs';
 import { TABLE } from './schema.mjs';
 
@@ -187,8 +188,36 @@ export interface BoardItem {
     closed_at: string | null;
 }
 
+export interface LiveRun {
+    repo: string;
+    id: number;
+    agent: string;
+    status: string;
+    started_at: string | null;
+    url: string;
+    pr: number | null;
+    issue: number | null;
+}
+
+export interface LivePr {
+    number: number;
+    head: string;
+    labels: string[];
+    ci: 'success' | 'failure' | 'pending' | null;
+}
+
+/** The copy of the live pipeline (#81, lib/live-copy.mjs); `enabled` false without one. */
+export interface LivePipeline {
+    enabled: boolean;
+    runs: LiveRun[];
+    /** Open PRs by repo, then number. */
+    prs: Record<string, Record<number, LivePr>>;
+    /** Repos GitHub wouldn't read (no access, or an error), so their stages come from labels. */
+    failed: string[];
+}
+
 export type BoardsRead =
-    | { ok: true; rows: BoardItem[]; fetched_at: number }
+    | { ok: true; rows: BoardItem[]; fetched_at: number; live: LivePipeline }
     | { ok: false; reason: 'not_set' | 'syncing' };
 
 /** Whose boards Work shows: the owners of the projects' repos, else the owner's login. */
@@ -205,8 +234,9 @@ export async function board_owners(): Promise<string[]> {
 
 /**
  * What refreshes the copy (#77): GitHub with GITHUB_READ_TOKEN (a classic token with `repo`
- * and `read:project`) and InvokeDB with INVOKEDB_BOARDS_KEY (read-write on `board_items` and
- * `board_sync` only). Null when either isn't set; Work then only shows the copy it has.
+ * and `read:project`) and InvokeDB with INVOKEDB_BOARDS_KEY (read-write on `board_items`,
+ * `board_sync` and `live_pipeline` only, #81). Null when either isn't set; Work then only
+ * shows the copy it has.
  */
 function boards_writer() {
     const token = process.env.GITHUB_READ_TOKEN;
@@ -222,19 +252,51 @@ function boards_writer() {
 export async function refresh_board_copy({ force = false } = {}) {
     const writer = boards_writer();
     if (!writer) return { ran: false as const, why: 'not_set' as const };
-    return refresh_boards({ ...writer, owners: await board_owners(), force });
+    return refresh_boards({
+        ...writer,
+        owners: await board_owners(),
+        ci_workflows: await ci_workflows(),
+        force
+    });
 }
 
-/** The stored copy of the boards and its `board_sync` row, read with the app's read-only key. */
-async function read_copy() {
-    const d = db();
-    const [rows, sync] = await Promise.all([d.query_all(TABLE.board_items), read_sync(d)]);
-    return { rows: one_per_item(rows) as BoardItem[], sync };
+/** Each project repo's CI workflow, for the open PRs' CI (#50); every other repo's is `ci`. */
+async function ci_workflows(): Promise<Record<string, string[]>> {
+    const ci: Record<string, string[]> = {};
+    try {
+        for (const p of await projects()) if (p.ci_workflow) ci[p.repo] = [p.ci_workflow];
+    } catch {
+        // without the projects, every repo's CI is `ci`
+    }
+    return ci;
 }
 
 /**
- * Every item on the owners' boards, for the Work page (#30, #77; not per project), from
- * InvokeDB's copy, which the refresh keeps current (the Mac mini's pinger calls it every
+ * The stored copy of the boards, its `board_sync` row and the live pipeline's rows (#81), read
+ * with the app's read-only key. The live rows read as none when they can't be read (no table
+ * yet), so the stages come from the labels.
+ */
+async function read_copy() {
+    const d = db();
+    const [rows, sync, live] = await Promise.all([
+        d.query_all(TABLE.board_items),
+        read_sync(d),
+        d.query_all(TABLE.live_pipeline).catch(() => [])
+    ]);
+    return { rows: one_per_item(rows) as BoardItem[], sync, live: live as Record<string, unknown>[] };
+}
+
+/**
+ * The stored copy's rows only, never refreshing it: what the `agent` toggle (#39) checks a
+ * request against, so the toggle itself never writes to InvokeDB.
+ */
+export async function board_copy_rows(): Promise<BoardItem[]> {
+    return (await read_copy()).rows;
+}
+
+/**
+ * Every item on the owners' boards, for the Work page (#30, #77; not per project), and the
+ * live pipeline's runs and open PRs (#81), from InvokeDB's copy, which the refresh keeps current (the Mac mini's pinger calls it every
  * minute). Not cached: one InvokeDB read, so every instance sees the same copy. A copy older
  * than 15 s is refreshed after the response (`after`); one older than 2 min, or none, is
  * refreshed first, so a visit after a long gap doesn't show old boards. A GitHub error then
@@ -255,7 +317,47 @@ export async function board_items(): Promise<BoardsRead> {
     }
     const fetched_at = Number(copy.sync?.fetched_at) || 0;
     if (!fetched_at) return { ok: false, reason: boards_writer() ? 'syncing' : 'not_set' };
-    return { ok: true, rows: copy.rows, fetched_at };
+    // The live copy is used only while it's recent (LIVE_MAX_AGE_MS), else the stages come from
+    // the labels
+    const live = (copy.live.length ? live_from_rows(copy.live, Date.now()) : NO_LIVE) as LivePipeline;
+    return { ok: true, rows: copy.rows, fetched_at, live };
+}
+
+/**
+ * The stored board items' repos (#45): what the Agent panel's Create may file issues in. Read
+ * from InvokeDB's copy on each Create (not cached), never taken from the browser.
+ */
+export async function board_repo_rows(): Promise<{ repo: string | null }[]> {
+    return (await read_copy()).rows.map(r => ({ repo: r.repo }));
+}
+
+export interface SyncRow {
+    fetched_at: number;
+    pinged_at: number;
+    rows: number;
+    error: string;
+}
+
+/**
+ * The Admin page's look at the boards copy and the pinger (#79): the `board_sync` row, read
+ * with the app's read-only key. Not cached, so it says how things stand right now.
+ */
+export async function board_sync_row(): Promise<SyncRow | null> {
+    return (await read_sync(db())) as SyncRow | null;
+}
+
+export interface JudgeCost {
+    judged_at: string;
+    cost_usd: number | null;
+}
+
+/** Every project's judgments, only when and what each cost, for the Admin page (#79). */
+export async function judge_costs(): Promise<JudgeCost[]> {
+    'use cache';
+    cacheLife('minutes');
+    return (await db().query_all(TABLE.eval_results, {
+        fields: ['judged_at', 'cost_usd']
+    })) as JudgeCost[];
 }
 
 /** One page of a project's runs, newest first. */

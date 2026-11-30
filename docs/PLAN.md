@@ -84,18 +84,29 @@ stricter or looser. Rules in `lib/judges.mjs`; the page is `/evals/<project>/eva
 - Readable without the jargon (#27): each project page opens with one line on what it answers,
   terms carry a tooltip with their definition, and `/about` (How to read this) explains the
   data and renders the glossary. Every definition lives in `lib/glossary.ts`.
-- **Work** (`/`, #30, the home page since #49, read-only): every board of the owner (one per repo) in one table
+- **Work** (`/`, #30, the home page since #49, read-only but for the owner's `agent` toggle, #39): every board of the owner (one per repo) in one table
   grouped Needs you / In Progress / Todo / Done (#36), from a copy in InvokeDB (#77,
   `board_items` + `board_sync`, refreshed from GitHub by `lib/boards-sync.mjs` on visits and
   by the Mac mini's pinger every minute; rules in `lib/boards.mjs`), with "Updated <n>s ago",
   a Refresh button and a refresh every 15 s while the tab is visible. Each open row has its pipeline stage (#50, `lib/pipeline-stage.mjs`),
-  and a "Running now" strip lists the agent runs in progress, both read live from GitHub
-  (`lib/github-live.ts`, cached 30 s) with `GITHUB_READ_TOKEN`, else from the labels alone.
-  The start of this app becoming the pipeline's console; writing back to GitHub comes later,
-  if at all.
+  and a "Running now" strip lists the agent runs in progress, both from InvokeDB's copy of the
+  live pipeline (#81, `live_pipeline`, written by the same refresh as the boards,
+  `lib/live-copy.mjs`), else (no copy, or one over 3 minutes old) from the labels alone.
+  The start of this app becoming the pipeline's console; the first write back to GitHub is
+  the `agent` toggle (#39, below).
 - **Sign in with GitHub** (#38): owner only (`OWNER_LOGIN`), an encrypted session cookie with
-  the owner's token, so later writes (first: toggling the `agent` label from Work) can act as
-  them. Everyone else keeps the read-only view. Nothing writes yet.
+  the owner's token, so writes can act as them. Everyone else keeps the read-only view.
+- **The `agent` toggle** (#39, `lib/label-toggle.mjs`, `app/work-actions.ts`,
+  `components/agent-toggle.tsx`): for the signed-in owner, each open issue's Labels cell on
+  Work has "+ agent" / "agent ×". A Server Action checks `session()` again and that the repo
+  and number are an open issue in InvokeDB's copy of the boards (read, never refreshed by it),
+  then adds or removes the label with the owner's token. No InvokeDB write: the row shows
+  GitHub's answer at once and the copy catches up on its next refresh.
+- **Create** (#45): the Agent panel's draft cards file Claude's draft issues with the owner's
+  token, one at a time or all at once, optionally handed to the agents (`agent`).
+- **Admin** (`/admin`, #79, owner only, from the account menu): the health of the pinger, the
+  boards copy, the bridge, the hourly collect and the judges (rules in
+  `lib/admin-health.mjs`). Read-only to start.
 - A collector (a script, then a scheduled GitHub Action in this repo) pulls new runs since the
   last one, idempotent on `run_id`.
 - Later: a tracing SDK (`POST /api/traces`) for other agents; an InvokeDB webhook on
