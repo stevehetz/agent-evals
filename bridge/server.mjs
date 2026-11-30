@@ -6,7 +6,7 @@
 //
 //   BRIDGE_OWNER=<tailscale login> node bridge/server.mjs
 
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -19,6 +19,7 @@ import {
     claude_stdin,
     conversation_list,
     cors_headers,
+    draft_repos,
     extract_drafts,
     is_conversation_id,
     new_conversation,
@@ -28,7 +29,8 @@ import {
     refuse,
     settings,
     sse,
-    stream_events
+    stream_events,
+    sync_commands
 } from './lib.mjs';
 
 // bridge/.env (gitignored) holds BRIDGE_OWNER and any other BRIDGE_* settings for this Mac
@@ -47,6 +49,37 @@ const CLAUDE = process.env.BRIDGE_CLAUDE || 'claude';
 mkdirSync(s.workdir, { recursive: true });
 // Conversations (#80), one JSON file each, beside the work folder (never in it)
 mkdirSync(s.conversations, { recursive: true, mode: 0o700 });
+
+// The bridge's own clones of the repos (#103), reset to GitHub's default branch every
+// s.sync_ms, never while a turn is reading them
+mkdirSync(s.mirrors, { recursive: true, mode: 0o700 });
+/** Each repo's last sync: { synced_at, error }. */
+const mirrors = {};
+let syncing = false;
+
+const git = args =>
+    new Promise((resolve, reject) =>
+        execFile('git', args, { timeout: 120_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (e, _o, err) =>
+            e ? reject(new Error(String(err || e.message).trim().slice(0, 300))) : resolve()
+        )
+    );
+
+async function sync_mirrors() {
+    if (syncing || busy) return;
+    syncing = true;
+    for (const [repo, dir] of s.repos) {
+        const commands = sync_commands(repo, dir, s, existsSync(path.join(dir, '.git')));
+        if (!commands.length) continue;
+        try {
+            for (const args of commands) await git(args);
+            mirrors[repo] = { synced_at: new Date().toISOString(), error: null };
+        } catch (e) {
+            mirrors[repo] = { synced_at: mirrors[repo]?.synced_at ?? null, error: e.message };
+            console.error(`${new Date().toISOString()} sync ${repo}: ${e.message}`);
+        }
+    }
+    syncing = false;
+}
 
 const conversation_file = id => path.join(s.conversations, `${id}.json`);
 
@@ -115,7 +148,7 @@ const server = http.createServer(async (req, res) => {
     if (why) return send_json(res, 403, { error: why }, cors);
 
     if (req.method === 'GET' && url.pathname === '/health') {
-        return send_json(res, 200, { ok: true, busy, repos: [...s.repos.keys()] }, cors);
+        return send_json(res, 200, { ok: true, busy, repos: [...s.repos.keys()], mirrors }, cors);
     }
     if (req.method === 'GET' && url.pathname === '/conversations') {
         return send_json(res, 200, { conversations: conversation_list(all_conversations()) }, cors);
@@ -214,7 +247,7 @@ const server = http.createServer(async (req, res) => {
             buffer = buffer.slice(nl + 1);
             for (const event of stream_events(line)) {
                 if (event.type === 'result') {
-                    write({ type: 'drafts', drafts: extract_drafts(event.text, s.repos.keys()) });
+                    write({ type: 'drafts', drafts: extract_drafts(event.text, draft_repos(s)) });
                 }
                 write(event);
             }
@@ -244,3 +277,5 @@ const server = http.createServer(async (req, res) => {
 server.listen(s.port, '127.0.0.1', () => {
     console.log(`bridge on http://127.0.0.1:${s.port} for ${s.owner} in ${s.workdir}; repos: ${[...s.repos.keys()].join(', ')}`);
 });
+sync_mirrors();
+setInterval(sync_mirrors, s.sync_ms);

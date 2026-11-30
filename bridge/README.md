@@ -15,6 +15,15 @@ browser (on the tailnet) ──HTTPS──▶ tailscale serve :8443 ──▶ 12
 - **No repo to pick (#63).** The owner says what they want; Claude works out which of the
   bridge's repos (`BRIDGE_REPOS`, listed in its prompt with their checkouts) it's about, and
   each draft names its repo (one outside the list comes back as null).
+- **It reads its own copies of `main` (#103), never the owner's working checkouts.** The
+  default repos (invokedb, agent-console, agent-pipeline, dash and the owner's notes,
+  `workspace`) are clones in `BRIDGE_MIRRORS` (default `~/.console-bridge/repos`): cloned
+  (shallow) when missing, and every `BRIDGE_SYNC_SECONDS` (default 60) fetched, reset hard to
+  `origin/HEAD` and cleaned, skipped while a turn runs. So Claude sees what's merged on GitHub,
+  at most about a minute old, whatever branch `~/dev` is on. Nobody works in these folders, so
+  the reset loses nothing; a `BRIDGE_REPOS` path outside that folder is never synced.
+  `stevehetzl/workspace` (`AGENTS.md`, `HANDOFF.md`) is read at the start of a conversation
+  and never drafted into (`NOTES_REPOS`). `/health` gives each copy's `synced_at` and `error`.
 - **Claude can only read.** Each turn runs `claude -p` in an empty folder (`BRIDGE_WORKDIR`,
   default `~/.console-bridge/workspace`, the same every turn so `--resume` finds the session)
   with the tools Read, Grep, Glob and Bash, `--permission-mode dontAsk` (anything not allowed
@@ -78,7 +87,9 @@ browser (on the tailnet) ──HTTPS──▶ tailscale serve :8443 ──▶ 12
    BRIDGE_OWNER=you@example.com
    # optional: BRIDGE_PORT=8787  BRIDGE_MODEL=...  BRIDGE_TIMEOUT_S=300
    # BRIDGE_CONVERSATIONS=/Users/you/.console-bridge/conversations   (where conversations are kept)
-   # BRIDGE_REPOS=stevehetzl/invokedb=/Users/you/dev/invokedb,...   (default: the four repos in ~/dev)
+   # BRIDGE_REPOS=stevehetzl/invokedb=/Users/you/.console-bridge/repos/invokedb,...
+   #   (default: the five repos, as the bridge's own clones in BRIDGE_MIRRORS)
+   # BRIDGE_MIRRORS=/Users/you/.console-bridge/repos   BRIDGE_SYNC_SECONDS=60
    ```
 
 2. Start it under pm2, from the repo root: `pm2 start bridge/ecosystem.config.cjs && pm2 save`.

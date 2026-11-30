@@ -20,17 +20,36 @@ const REPO = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
 /** The origins whose pages may call the bridge (CORS). */
 export const DEFAULT_ORIGINS = ['https://console.stevehetzel.com', 'http://localhost:3000'];
 
-/** The repos Claude may plan in, and their checkouts on this Mac. */
-export const DEFAULT_REPOS = ['invokedb', 'agent-console', 'agent-pipeline', 'dash'].map(n => [
-    `stevehetzl/${n}`,
-    path.join(os.homedir(), 'dev', n)
-]);
+/**
+ * The bridge's own clones (#103), one per repo, reset to each repo's default branch on GitHub
+ * every minute: never the owner's working checkouts in ~/dev (often on a branch, with
+ * uncommitted work, and only as new as the last pull). Nobody edits them, so a reset loses
+ * nothing.
+ */
+export const DEFAULT_MIRRORS = path.join(os.homedir(), '.console-bridge', 'repos');
+
+/** The repos Claude may read, by default each a clone under the mirrors folder. */
+export const DEFAULT_REPO_NAMES = ['invokedb', 'agent-console', 'agent-pipeline', 'dash', 'workspace'].map(
+    n => `stevehetzl/${n}`
+);
+
+/**
+ * Repos Claude reads but never drafts issues for (#103): the owner's cross-project notes
+ * (AGENTS.md, HANDOFF.md), which have no board or pipeline.
+ */
+export const NOTES_REPOS = new Set(['stevehetzl/workspace']);
+
+/** The repos a draft may name: every repo but the notes. */
+export const draft_repos = s => [...s.repos.keys()].filter(r => !NOTES_REPOS.has(r));
 
 /**
  * The bridge's settings from its environment.
  * BRIDGE_OWNER: the Tailscale login allowed to call it (required).
  * BRIDGE_ORIGINS: comma-separated origins (default DEFAULT_ORIGINS).
- * BRIDGE_REPOS: comma-separated owner/name=path (default DEFAULT_REPOS).
+ * BRIDGE_REPOS: comma-separated owner/name=path (default DEFAULT_REPO_NAMES, each in the
+ * mirrors folder). Only paths in the mirrors folder are synced; others are left alone.
+ * BRIDGE_MIRRORS: the folder of the bridge's own clones (default DEFAULT_MIRRORS, #103).
+ * BRIDGE_SYNC_SECONDS: how often they're reset to GitHub (default 60, at least 15).
  * BRIDGE_PORT (default 8787), BRIDGE_MODEL (optional), BRIDGE_TIMEOUT_S (default 300).
  * BRIDGE_WORKDIR: the empty folder every turn runs in (default ~/.console-bridge/workspace, #63).
  * BRIDGE_CONVERSATIONS: where conversations are kept (default ~/.console-bridge/conversations,
@@ -42,17 +61,20 @@ export function settings(env = process.env) {
             .split(',')
             .map(s => s.trim())
             .filter(Boolean);
+    const mirrors = path.resolve(String(env.BRIDGE_MIRRORS || '').trim() || DEFAULT_MIRRORS);
     const repos = env.BRIDGE_REPOS
         ? list(env.BRIDGE_REPOS).map(pair => {
               const at = pair.indexOf('=');
               if (at < 1) throw new Error(`BRIDGE_REPOS: ${pair} is not owner/name=path`);
               return [pair.slice(0, at).trim(), pair.slice(at + 1).trim()];
           })
-        : DEFAULT_REPOS;
+        : DEFAULT_REPO_NAMES.map(r => [r, path.join(mirrors, r.split('/')[1])]);
     return {
         owner: String(env.BRIDGE_OWNER || '').trim(),
         origins: env.BRIDGE_ORIGINS ? list(env.BRIDGE_ORIGINS) : DEFAULT_ORIGINS,
         repos: new Map(repos.map(([r, p]) => [r, path.resolve(p)])),
+        mirrors,
+        sync_ms: Math.max(15, Number(env.BRIDGE_SYNC_SECONDS) || 60) * 1000,
         workdir: path.resolve(
             String(env.BRIDGE_WORKDIR || '').trim() || path.join(os.homedir(), '.console-bridge', 'workspace')
         ),
@@ -176,9 +198,34 @@ export const DENIED = [
     'Read(//**/.git/**)'
 ];
 
-/** The repos and their checkouts, for the system prompt's {repos}. */
+/** Whether a repo's folder is one of the bridge's own clones (in the mirrors folder). */
+export const is_mirror = (dir, s) => path.dirname(path.resolve(dir)) === s.mirrors;
+
+/**
+ * The git commands (argument lists) that bring one of the bridge's clones up to date with its
+ * repo's default branch on GitHub (#103), or [] for a folder that isn't one (a BRIDGE_REPOS
+ * path elsewhere, left alone). A missing clone is made shallow; an existing one is fetched and
+ * reset hard, and anything untracked removed: nobody works in these folders, so nothing is lost.
+ */
+export function sync_commands(repo, dir, s, exists) {
+    if (!REPO.test(repo) || !is_mirror(dir, s)) return [];
+    if (!exists) {
+        return [
+            ['clone', '--quiet', '--depth', '1', '--single-branch', `https://github.com/${repo}.git`, dir]
+        ];
+    }
+    return [
+        ['-C', dir, 'fetch', '--quiet', '--depth', '1', '--prune', 'origin'],
+        ['-C', dir, 'reset', '--quiet', '--hard', 'origin/HEAD'],
+        ['-C', dir, 'clean', '--quiet', '-fdx']
+    ];
+}
+
+/** The repos and their checkouts, for the system prompt's {repos}; notes repos say so. */
 export function repo_list(s) {
-    return [...s.repos].map(([repo, dir]) => `- ${repo}: ${dir}`).join('\n');
+    return [...s.repos]
+        .map(([repo, dir]) => `- ${repo}: ${dir}${NOTES_REPOS.has(repo) ? ' (the owner\'s notes: read only, no drafts)' : ''}`)
+        .join('\n');
 }
 
 /**

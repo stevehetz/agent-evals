@@ -181,7 +181,9 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 - **The bridge** (#43, `bridge/`, read `bridge/README.md`): a small Node service on the owner's
   Mac mini that runs `claude -p` (the owner's Claude subscription) for the **Agent** panel
   (#44, #63; in the header on every page since #71), reachable only over the owner's Tailscale (`tailscale serve`, port 8443) and
-  only for `BRIDGE_OWNER`. Claude gets read-only tools over the four repos' checkouts (no
+  only for `BRIDGE_OWNER`. Claude gets read-only tools over the bridge's own clones of the
+  repos' `main` (#103: `~/.console-bridge/repos`, reset every minute, never `~/dev`; with the
+  owner's notes, `stevehetzl/workspace`, read but never drafted into) (no
   writes, no secret files), works out the repo from the request, and returns draft issues
   naming their repo; the console files them (#45). **Conversations** (#80) are kept by the
   bridge, one JSON file each in `~/.console-bridge/conversations` (`BRIDGE_CONVERSATIONS`),
