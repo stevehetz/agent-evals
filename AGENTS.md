@@ -141,7 +141,11 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `review-changes` → Changes requested, `review-ok` with CI passed (or unknown) → Ready to
   merge, else In review; Ready to merge sorts first. The page (#36) is one
   table grouped Needs you / In Progress / Todo / Done (an item in Needs you isn't repeated;
-  Done newest first, 10 a page: `?done=<n>`, Newer / Older, `page_of`, #75), labels coloured by `label_tone`. It's read-only
+  Done newest first, 10 a page: `?done=<n>`, Newer / Older, `page_of`, #75), labels coloured by `label_tone`.
+  Each group collapses, and which are open is remembered in this browser (#132,
+  `components/work-group.tsx`, its rules `lib/work-groups.mjs`: localStorage `work-groups`,
+  `{ [group]: boolean }`, shared by every board; rendered open, the saved state applied on
+  mount, kept through the 15 s refresh; nothing saved or no storage, all open). It's read-only
   (owner's call, 2026-11-29) but for one write, the owner's `agent` toggle (#39, below); this
   app is meant to become the pipeline's console.
 - **The `agent` toggle** (#39, `lib/label-toggle.mjs`, the one place for its rules; the Server
@@ -267,7 +271,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
   `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs`,
-  `agent-chat.mjs`, `draft-created.mjs`, `markdown.mjs`, `admin-health.mjs`, `status.mjs`, `label-toggle.mjs`,
+  `agent-chat.mjs`, `draft-created.mjs`, `work-groups.mjs`, `markdown.mjs`, `admin-health.mjs`, `status.mjs`, `label-toggle.mjs`,
   `replay.mjs` (#104: the replay suite's cases, their pick and rows, two labels compared; #105: the runner's branch, caller rewrite and issue; #106: the marker read back, a case's checks, totals and outcomes; #107: the comparison page's labels, default pair and links),
   `issue-create.mjs` (but its `file_issue`, given a `fetch`) and `auth.mjs` are pure (as are
   `live-copy.mjs`'s `live_rows`, `live_from_rows` and `diff_live`) (a

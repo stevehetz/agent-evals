@@ -18,6 +18,7 @@ import {
 } from '@/lib/boards.mjs';
 import { AgentToggle } from '@/components/agent-toggle';
 import { LiveRefresh } from '@/components/live-refresh';
+import { WorkGroup } from '@/components/work-group';
 import { boards_error_kind } from '@/lib/boards-fetch.mjs';
 import {
     board_items,
@@ -227,13 +228,16 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
             </p>
 
             {groups.map(g => (
-                <details key={g.key} id={g.key === 'done' ? 'done' : undefined} className="card work-group" open>
-                    <summary>
+                <WorkGroup
+                    key={g.key}
+                    group={g.key}
+                    summary={
                         <h2>
                             {g.key === 'needs_you' ? <Term id="needs_you">{g.title}</Term> : g.title}{' '}
                             <span className="muted num">{g.count}</span>
                         </h2>
-                    </summary>
+                    }
+                >
                     {g.rows.length ? (
                         <WorkTable
                             rows={g.rows}
@@ -250,7 +254,7 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
                     {g.key === 'done' && g.page && g.page.pages > 1 && (
                         <Pager page={g.page} count={g.count} board={board} />
                     )}
-                </details>
+                </WorkGroup>
             ))}
         </>
     );
