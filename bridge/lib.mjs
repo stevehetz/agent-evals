@@ -27,6 +27,8 @@ export const DEFAULT_REPOS = ['invokedb', 'agent-console', 'agent-pipeline', 'da
  * BRIDGE_REPOS: comma-separated owner/name=path (default DEFAULT_REPOS).
  * BRIDGE_PORT (default 8787), BRIDGE_MODEL (optional), BRIDGE_TIMEOUT_S (default 300).
  * BRIDGE_WORKDIR: the empty folder every turn runs in (default ~/.console-bridge/workspace, #63).
+ * BRIDGE_CONVERSATIONS: where conversations are kept (default ~/.console-bridge/conversations,
+ * #80); outside the work folder, which stays empty.
  */
 export function settings(env = process.env) {
     const list = v =>
@@ -47,6 +49,10 @@ export function settings(env = process.env) {
         repos: new Map(repos.map(([r, p]) => [r, path.resolve(p)])),
         workdir: path.resolve(
             String(env.BRIDGE_WORKDIR || '').trim() || path.join(os.homedir(), '.console-bridge', 'workspace')
+        ),
+        conversations: path.resolve(
+            String(env.BRIDGE_CONVERSATIONS || '').trim() ||
+                path.join(os.homedir(), '.console-bridge', 'conversations')
         ),
         port: Number(env.BRIDGE_PORT) || 8787,
         model: String(env.BRIDGE_MODEL || '').trim() || null,
@@ -86,9 +92,11 @@ export function refuse(headers, s) {
 }
 
 /**
- * A /plan request body checked: { prompt, session_id? }. No repo: Claude works out which of
- * the bridge's repos the owner means (#63). Throws with what's wrong.
- * @returns {{ prompt: string, session_id: string | null }}
+ * A /plan request body checked: { prompt, conversation_id?, session_id? }. No repo: Claude
+ * works out which of the bridge's repos the owner means (#63). A conversation_id continues
+ * that conversation (#80; its own session is resumed); without one a new conversation starts,
+ * resuming session_id when given. Throws with what's wrong.
+ * @returns {{ prompt: string, session_id: string | null, conversation_id: string | null }}
  */
 export function plan_request(body) {
     if (!body || typeof body !== 'object') throw new Error('expected a JSON object');
@@ -97,7 +105,9 @@ export function plan_request(body) {
     if (prompt.length > MAX_PROMPT) throw new Error(`prompt is over ${MAX_PROMPT} characters`);
     const session_id = body.session_id ? String(body.session_id) : null;
     if (session_id && !UUID.test(session_id)) throw new Error('session_id must be a UUID');
-    return { prompt, session_id };
+    const conversation_id = body.conversation_id ? String(body.conversation_id) : null;
+    if (conversation_id && !UUID.test(conversation_id)) throw new Error('conversation_id must be a UUID');
+    return { prompt, session_id, conversation_id };
 }
 
 /** A Claude Code permission rule for everything under an absolute folder: `//abs/path/**`. */
@@ -257,4 +267,110 @@ export function extract_drafts(text, known) {
 /** One server-sent event. */
 export function sse(event) {
     return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+}
+
+// Conversations (#80): the bridge keeps each one as a JSON file in `s.conversations`, next to
+// the Claude Code session it resumes, so the panel can list them and open any of them from any
+// of the owner's devices. Their text (what Claude read in private repos, the owner's plans)
+// stays on this Mac, reachable only over the tailnet like the rest of the bridge.
+
+/** How long a title is: the first line of the first message, clipped. */
+export const TITLE_MAX = 80;
+
+/** Whether an id is a conversation's (a UUID), so it's safe as a file name. */
+export function is_conversation_id(id) {
+    return typeof id === 'string' && UUID.test(id);
+}
+
+/** A conversation's title: the first non-empty line of its first message, clipped. */
+export function conversation_title(prompt) {
+    const line =
+        String(prompt || '')
+            .split('\n')
+            .map(l => l.trim())
+            .find(Boolean) || 'Untitled';
+    return line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX - 1).trimEnd()}…` : line;
+}
+
+/** A new, empty conversation. */
+export function new_conversation(id, now) {
+    const at = new Date(now).toISOString();
+    return { id, title: '', created_at: at, updated_at: at, session_id: null, turns: [] };
+}
+
+/**
+ * A conversation with a turn begun: the owner's message, and Claude's reply, empty until the
+ * events fill it in (`record_event`). The first message gives the title.
+ */
+export function begin_turn(conv, prompt, now) {
+    const at = new Date(now).toISOString();
+    return {
+        ...conv,
+        title: conv.title || conversation_title(prompt),
+        updated_at: at,
+        turns: [
+            ...conv.turns,
+            { role: 'you', text: prompt, at },
+            { role: 'claude', text: '', tools: [], drafts: [], error: null, cost_usd: null, at }
+        ]
+    };
+}
+
+/**
+ * A conversation with one of the events the bridge streams to the console recorded in its last
+ * turn, Claude's reply; the session id is kept for the next `--resume`.
+ */
+export function record_event(conv, event) {
+    let next = conv;
+    if ((event.type === 'session' || event.type === 'result') && event.session_id) {
+        next = { ...next, session_id: event.session_id };
+    }
+    const last = next.turns[next.turns.length - 1];
+    if (!last || last.role !== 'claude') return next;
+    let t = last;
+    if (event.type === 'text') t = { ...t, text: t.text + event.delta };
+    else if (event.type === 'tool') t = { ...t, tools: [...t.tools, `${event.name} ${event.detail}`.trim()] };
+    else if (event.type === 'denied') t = { ...t, tools: [...t.tools, `${event.name}: not allowed`] };
+    else if (event.type === 'drafts') t = { ...t, drafts: event.drafts };
+    else if (event.type === 'result') {
+        t = {
+            ...t,
+            text: event.text || t.text,
+            error: event.is_error ? 'Claude stopped with an error' : t.error,
+            cost_usd: event.cost_usd ?? null
+        };
+    } else if (event.type === 'error') t = { ...t, error: event.message };
+    if (t === last) return next;
+    return { ...next, turns: [...next.turns.slice(0, -1), t] };
+}
+
+/**
+ * A conversation read back from its file: null unless it has the shape `new_conversation`
+ * makes (a file edited by hand, or cut short, is skipped rather than served).
+ */
+export function parse_conversation(text) {
+    let c;
+    try {
+        c = JSON.parse(text);
+    } catch {
+        return null;
+    }
+    if (!c || typeof c !== 'object' || !is_conversation_id(c.id) || !Array.isArray(c.turns)) return null;
+    if (typeof c.created_at !== 'string' || typeof c.updated_at !== 'string') return null;
+    return c;
+}
+
+/** The list the panel shows: newest activity first, each with its title, dates and message count. */
+export function conversation_list(convs, limit = 200) {
+    return convs
+        .filter(Boolean)
+        .map(c => ({
+            id: c.id,
+            title: c.title || 'Untitled',
+            created_at: c.created_at,
+            updated_at: c.updated_at,
+            messages: c.turns.filter(t => t.role === 'you').length
+        }))
+        .sort((a, b) => (a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0))
+        .slice(0, limit);
 }

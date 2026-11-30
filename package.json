@@ -16,6 +16,7 @@
         "setup:tables": "node scripts/setup-tables.mjs",
         "collect": "node scripts/collect.mjs",
         "judge": "node scripts/judge.mjs",
+        "status": "node scripts/status.mjs",
         "bridge": "node bridge/server.mjs"
     },
     "dependencies": {

@@ -71,6 +71,21 @@ npm run dev        # http://localhost:3000
   how good is the **code** by the repo's own `AGENTS.md`. Each judge's pass rate, its pass rate
   by week, the failed judgments with the judge's reasoning, and how often each judge agrees with
   hand labels, which keep the judges honest.
+- **Agent** (the header's button, for the signed-in owner): a floating chat with Claude Code on
+  the owner's Mac mini (`bridge/README.md`) that reads the repos and drafts issues. Every
+  conversation is kept by the bridge, next to the Claude session it resumes: **Conversations**
+  lists them (newest first) and opens and continues any of them, and a reload brings back the
+  open one. A message sent while Claude works waits as pending and goes as the next turn; the
+  message box grows with the text up to about 10 lines (#80). It feels like the Claude Code
+  CLI (#84): Esc stops a turn, ↑ / ↓ in an empty box recall earlier messages, Claude's steps
+  (`Read …`, `Grep …`) show between its text as they run, replies render as Markdown (never as
+  HTML), and `/new`, `/resume` and `/clear` work in the box (typing `/` lists them).
+- **Admin** (`/admin`, in the signed-in owner's account menu, #79): whether each part that keeps
+  the console running is alive, read-only: the Mac mini's pinger (its last call, OK within 2
+  min), the boards copy (when GitHub was last read, its rows, the last error), the bridge
+  (asked for `/health` from the browser, like the Agent panel), the hourly collect (its last
+  run and result, a skipped Collect step called out) and the judges (when they last judged,
+  and this month's spend against the $5 cap).
 
 - **About** (`/about`, linked from the header): what agent-console is, where the data
   comes from, how a project is added, and a glossary of every term. Each project page opens
@@ -152,6 +167,18 @@ Refreshing needs, in Vercel's env vars, `GITHUB_READ_TOKEN` (a classic token wit
 `read:project`), `INVOKEDB_BOARDS_KEY` (an InvokeDB key, read-write on `board_items` and
 `board_sync` only) and `BOARDS_REFRESH_SECRET` (32+ random characters, for the pinger).
 Without them Work shows the copy it has.
+
+**In the terminal** (#83), the same view from the copy, no browser and no GitHub calls (reads
+`INVOKEDB_API_KEY` from `.env.local`): when the copy was read (with a warning past 10 minutes:
+the pinger may be down), Needs you, In Progress and each board's next Todo items (`(queued)`
+when labelled `agent`), each as `repo#number title [labels]`.
+
+```sh
+npm run status                  # Needs you, In Progress, the next 5 Todo per board
+npm run status -- --board 2     # one board
+npm run status -- --all         # every Todo item
+npm run status -- --json        # the same, as JSON
+```
 
 **Every hour**, `.github/workflows/collect.yml` runs the same collector in GitHub Actions (also
 by hand: Actions → Collect → Run workflow, optionally for one project). It needs the repo

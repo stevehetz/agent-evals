@@ -209,6 +209,58 @@ main {
     background: var(--hover);
     outline: none;
 }
+a.account-item {
+    text-decoration: none;
+}
+
+/* Admin (#79): one row per part, its status and what it last did */
+.health-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+.health-table th,
+.health-table td {
+    text-align: left;
+    vertical-align: top;
+    padding: 8px 10px 8px 0;
+    border-bottom: 1px solid var(--border);
+}
+.health-table tbody tr:last-child th,
+.health-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+.health-table th[scope='row'] {
+    font-weight: 600;
+    white-space: nowrap;
+}
+.health-table td:nth-child(2) {
+    white-space: nowrap;
+}
+.health-error {
+    overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+    .health-table thead {
+        display: none;
+    }
+    .health-table tr {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        border-bottom: 1px solid var(--border);
+        padding: 8px 0;
+    }
+    .health-table tbody tr:last-child {
+        border-bottom: 0;
+    }
+    .health-table th,
+    .health-table td {
+        border-bottom: 0;
+        padding: 0 0 4px;
+    }
+    .health-table td:nth-child(3) {
+        grid-column: 1 / -1;
+    }
+}
 .link-button {
     padding: 0;
     border: 0;
@@ -1153,15 +1205,93 @@ a.pager-link:hover {
     font-size: 14px;
     line-height: 1.5;
 }
-.plan-tools {
+/* Claude's steps, one line each between its text, as they run (#84) */
+.plan-step {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 2px 0;
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
     font-size: 12px;
     color: var(--ink-2);
-    margin-bottom: 6px;
-}
-.plan-tools ul {
-    margin: 4px 0 0;
-    padding-left: 18px;
     overflow-wrap: anywhere;
+}
+.plan-step-mark {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--good);
+    transform: translateY(-1px);
+}
+/* Claude's replies as Markdown (#84) */
+.plan-text.md {
+    white-space: normal;
+    margin: 4px 0;
+}
+.plan-text.md > :first-child {
+    margin-top: 0;
+}
+.plan-text.md > :last-child {
+    margin-bottom: 0;
+}
+.plan-text.md p,
+.plan-text.md ul,
+.plan-text.md ol,
+.plan-text.md pre,
+.plan-text.md blockquote {
+    margin: 0 0 8px;
+}
+.plan-text.md ul,
+.plan-text.md ol {
+    padding-left: 20px;
+}
+.plan-text.md li > p,
+.plan-text.md li > ul,
+.plan-text.md li > ol {
+    margin: 0;
+}
+.plan-text.md h4,
+.plan-text.md h5 {
+    margin: 12px 0 6px;
+    font-size: 14px;
+    font-weight: 600;
+}
+.plan-text.md h5 {
+    font-size: 13px;
+}
+.plan-text.md code {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--hover);
+    font-size: 0.92em;
+}
+.plan-text.md pre {
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--page);
+    overflow-x: auto;
+    white-space: pre;
+    font-size: 12px;
+    line-height: 1.45;
+}
+.plan-text.md pre code {
+    padding: 0;
+    background: none;
+}
+.plan-text.md blockquote {
+    padding-left: 10px;
+    border-left: 3px solid var(--border);
+    color: var(--ink-2);
+}
+.plan-text.md hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 10px 0;
+}
+.plan-text.md a {
+    color: var(--accent);
 }
 .plan-error {
     color: var(--critical-text);
@@ -1473,6 +1603,116 @@ a.pager-link:hover {
     opacity: 0.45;
     cursor: default;
     text-decoration: none;
+}
+.agent-links {
+    display: inline-flex;
+    gap: 12px;
+}
+/* The slash commands typing / lists (#84), just above the box */
+.agent-slash {
+    list-style: none;
+    margin: 0 0 6px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    font-size: 13px;
+}
+.agent-slash li {
+    display: flex;
+    gap: 10px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.agent-slash li.current,
+.agent-slash li:hover {
+    background: var(--hover);
+}
+.agent-slash-name {
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-weight: 600;
+}
+.agent-slash-about {
+    color: var(--ink-2);
+}
+/* What a command did (/clear), or that a /word isn't one */
+.agent-note-line {
+    padding: 6px 0;
+    font-size: 12px;
+    color: var(--ink-2);
+}
+/* A message sent while Claude works (#80): faded until it goes as the next turn */
+.plan-turn.you.pending {
+    flex-direction: column;
+    align-items: flex-end;
+}
+.plan-turn.pending .plan-text {
+    opacity: 0.6;
+    border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.plan-pending {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--ink-2);
+}
+/* The past conversations (#80), shown in place of the chat */
+.agent-list-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+}
+.agent-list-title {
+    font-weight: 600;
+    margin-right: auto;
+}
+.agent-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 8px;
+}
+.agent-list .empty,
+.agent-list .plan-error {
+    padding: 8px 6px;
+}
+.agent-list ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.agent-list-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ink);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+}
+.agent-list-item:hover {
+    background: var(--hover);
+}
+.agent-list-item.current {
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+.agent-list-name {
+    font-size: 14px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.agent-list-meta {
+    font-size: 12px;
+    color: var(--ink-2);
 }
 .agent-keys kbd {
     font: inherit;
