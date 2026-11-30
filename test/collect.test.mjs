@@ -81,8 +81,23 @@ test('is_no_access: GitHub NOT_FOUND, 403 and 404, not other errors', () => {
     assert.equal(is_no_access(new Error('GET /repos/a/b/actions/runs: HTTP 404 {}')), true);
     assert.equal(is_no_access(new Error('GET /repos/a/b/pulls: HTTP 403 forbidden')), true);
     assert.equal(is_no_access(new Error('GET /x: HTTP 500 oops')), false);
+    assert.equal(is_no_access(new Error('log of job 7: HTTP 403')), true);
     assert.equal(is_no_access(new Error('InvokeDB: HTTP 4040')), false);
     assert.equal(is_no_access('plain'), false);
+});
+
+test('is_no_access: InvokeDB errors are never GitHub no-access', () => {
+    assert.equal(is_no_access(new Error('create runs: HTTP 403 {"error":"forbidden"}')), false);
+    assert.equal(is_no_access(new Error('query work_items: HTTP 404 not found')), false);
+    assert.equal(is_no_access(new Error('query runs: HTTP 400 NOT_FOUND')), false);
+});
+
+test('project_error: an InvokeDB 403 keeps its message, not the GitHub token hint', () => {
+    const msg = project_error(
+        { project: 'invokedb', repo: 'stevehetzl/invokedb' },
+        new Error('create runs: HTTP 403 forbidden')
+    );
+    assert.equal(msg, 'invokedb (stevehetzl/invokedb) skipped: create runs: HTTP 403 forbidden');
 });
 
 test('project_error: other errors keep their message on one line', () => {
