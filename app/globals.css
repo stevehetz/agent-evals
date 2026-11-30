@@ -126,8 +126,16 @@ main {
     height: 52px;
 }
 .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     font-weight: 650;
     color: var(--ink);
+}
+.brand-mark {
+    width: 20px;
+    height: 20px;
+    flex: none;
 }
 .nav {
     display: flex;

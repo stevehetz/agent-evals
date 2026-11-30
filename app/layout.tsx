@@ -18,6 +18,19 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
                 <header className="top">
                     <div className="top-inner">
                         <Link href="/" className="brand">
+                            {/* The favicon's >_ mark (app/icon.svg) in the theme's colours, so it shows on either header */}
+                            <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+                                <rect width="32" height="32" rx="7" fill="var(--ink)" />
+                                <path
+                                    d="M8.5 9.5 15 16l-6.5 6.5"
+                                    fill="none"
+                                    stroke="var(--surface)"
+                                    strokeWidth="3.2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                />
+                                <rect x="16.5" y="20.4" width="8.5" height="3.2" rx="1.6" fill="var(--accent)" />
+                            </svg>
                             agent-console
                         </Link>
                         <Nav admin={<NavAdmin />} />
