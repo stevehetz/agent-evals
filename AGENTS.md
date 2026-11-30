@@ -379,7 +379,10 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   project and PR) is only updated when a field changed; closed ones, and merged ones with E2E
   whose escape is decided, aren't looked at again. A merged PR's changed files (and those of
   its candidate fixes) are read only once its 7 days have passed and while its `escaped` is
-  still null; rows from before #15 have none, so the next collect backfills them. `scripts/migrations/` holds one-off data changes (the 2026-11-28 one put the
+  still null; rows from before #15 have none, so the next collect backfills them. A project
+  that fails (#147: GitHub won't read its repo, say) is skipped with a `::warning::` (saying
+  plainly when the token can't read the repo: set `COLLECT_GITHUB_TOKEN`) and the others, and
+  judging, still run; `npm run collect` exits non-zero only when every project failed. `scripts/migrations/` holds one-off data changes (the 2026-11-28 one put the
   pre-#11 rows under `invokedb`; the 2026-11-29 one moved `agent-evals` rows, and the slug in
   `eval_results.result_id`, to `agent-console`).
 - The agent runs: one per job whose `claude-code-action` step ran. A job's log names its PR,
