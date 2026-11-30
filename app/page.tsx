@@ -19,6 +19,7 @@ import {
 import { AgentToggle } from '@/components/agent-toggle';
 import { LiveRefresh } from '@/components/live-refresh';
 import { WorkGroup } from '@/components/work-group';
+import { default_open } from '@/lib/work-groups.mjs';
 import { boards_error_kind } from '@/lib/boards-fetch.mjs';
 import {
     board_items,
@@ -231,6 +232,11 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
                 <WorkGroup
                     key={g.key}
                     group={g.key}
+                    // Done is closed by default (#144) but open on its later pages, so a pager
+                    // link lands on it open
+                    default_open={
+                        g.key === 'done' && (g.page?.page ?? 1) > 1 ? true : default_open(g.key)
+                    }
                     summary={
                         <h2>
                             {g.key === 'needs_you' ? <Term id="needs_you">{g.title}</Term> : g.title}{' '}
