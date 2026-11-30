@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Account } from '@/components/account';
 import { Nav } from '@/components/nav';
+import { NavAdmin } from '@/components/nav-admin';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -19,7 +20,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
                         <Link href="/" className="brand">
                             agent-console
                         </Link>
-                        <Nav />
+                        <Nav admin={<NavAdmin />} />
                         <Account />
                     </div>
                 </header>

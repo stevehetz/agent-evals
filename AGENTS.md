@@ -184,7 +184,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   card above); a repo GitHub won't read is named and its stages come from the labels alone.
 - **Sign in** (#38, `lib/auth.mjs` pure and tested, `lib/session.ts` `server-only`, routes
   `app/auth/{login,callback,logout}`, the header's `components/account.tsx`: for the owner the
-  Agent button, then the login as a menu holding Admin (#79) and Sign out, `components/account-menu.tsx`, #71): a hand-written
+  Agent button, then the login as a menu holding Sign out (Admin, #79, is in the nav since #112), `components/account-menu.tsx`, #71): a hand-written
   GitHub OAuth flow, scope `public_repo`, with a random `state` in a 10-minute httpOnly cookie.
   Only `OWNER_LOGIN` (default `stevehetzl`) gets a session: a cookie with the login and token,
   AES-GCM-sealed (key: SHA-256 of `AUTH_SECRET`) with its expiry inside, httpOnly, Secure,
@@ -210,8 +210,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `https://console.stevehetzel.com/auth/callback` (README, "Signing in"), so sign in there;
   from the old `agent-evals-app.vercel.app` host GitHub refuses the `redirect_uri`.
 - **Admin** (#79, `app/admin/page.tsx`, its rules `lib/admin-health.mjs`, pure and tested):
-  owner only (`session()`; anyone else gets a card), linked from the account menu above Sign
-  out. One row per part, each `ok` / `warn` (Behind) / `down` / unknown when its read failed:
+  owner only (`session()`; anyone else gets a card), linked from the nav after About
+  for the owner only (#112, `components/nav-admin.tsx`; the link only hides it). One row per part, each `ok` / `warn` (Behind) / `down` / unknown when its read failed:
   the **pinger** (`board_sync.pinged_at`, OK within `PINGER_OK_MS`, 2 min), the **boards copy**
   (`fetched_at`: OK within 2 min, Behind to 15, then Down; a stored `error` is Down; its
   `rows`), the **bridge** (`components/bridge-health.tsx` asks `/health` from the browser, as
@@ -283,7 +283,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `lib/data.ts` are `'use cache'` + `cacheLife('minutes')`. `lib/data.ts` imports
   `server-only`: the key must never reach the browser, and nothing named `NEXT_PUBLIC_*` holds
   it. Client components (`'use client'`) get plain data only (no functions as props).
-- Routes (#49; nav: Work · Evals · About): `/` is Work (#30: every board of the owner,
+- Routes (#49; nav: Work · Evals · About · Admin for the owner, #112): `/` is Work (#30: every board of the owner,
   read-only, below). For the signed-in owner, an **Agent** button in the header (every page,
   left of the login menu, #71) opens a floating, draggable, resizable chat with Claude on the
   Mac mini, #63 (its title bar shows whether the bridge answers):

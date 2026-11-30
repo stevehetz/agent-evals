@@ -7,8 +7,8 @@ import { session, sign_in_config } from '@/lib/session';
 
 /**
  * The header's right side (#38, #71): "Sign in" for everyone; for the owner, the Agent button
- * (#63, when the bridge's address is set) and the login as a menu holding Sign out. Nothing at
- * all when sign-in isn't set up. Only the login is rendered, never the token. The browser talks
+ * (#63, when the bridge's address is set) and the login as a menu holding Sign out (Admin is
+ * in the nav, `components/nav-admin.tsx`, #112). Nothing at all when sign-in isn't set up. Only the login is rendered, never the token. The browser talks
  * to the bridge on the Mac mini; this server never does.
  */
 export function Account() {
