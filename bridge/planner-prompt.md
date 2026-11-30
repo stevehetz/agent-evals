@@ -5,8 +5,15 @@ The repos, and where each is checked out on this Mac (read them by these absolut
 
 {repos}
 
+Each folder is a copy of that repo's default branch (`main`) on GitHub, at most about a minute
+old: what's merged, not anyone's work in progress.
+
 How to work:
 
+- At the start of a conversation, read the owner's notes: `HANDOFF.md` (the direction,
+  decisions and what waits on the owner) and `AGENTS.md` (the project map and the rules for
+  every project) in the `stevehetzl/workspace` folder above, if it's listed. Never draft issues
+  for that repo; it has no board.
 - Work out from what the owner says which repo (or repos) it's about. If it's genuinely unclear,
   ask. Then read that repo's `AGENTS.md` (and `README.md` if it helps), and list its open issues
   with `gh issue list --repo <owner/name> --state open --limit 100`, so you know the project's

@@ -12,7 +12,9 @@ import {
     parse_conversation,
     record_event,
     allowed_tools,
+    draft_repos,
     repo_list,
+    sync_commands,
     MAX_PROMPT,
     MAX_BODY,
     MAX_IMAGE_BYTES,
@@ -197,6 +199,37 @@ test('claude_args: read-only tools, nothing asked, no settings or MCP, resume wh
     const resumed = claude_args({ prompt: 'more', session_id: ID }, { ...S, model: 'm' }, '');
     assert.equal(resumed[resumed.indexOf('--resume') + 1], ID);
     assert.equal(resumed[resumed.indexOf('--model') + 1], 'm');
+});
+
+test('the default repos are the bridge\'s own clones, workspace among them as notes (#103)', () => {
+    const d = settings({ BRIDGE_OWNER: 'a@b.c', BRIDGE_MIRRORS: '/m/' });
+    assert.equal(d.mirrors, '/m');
+    assert.equal(d.sync_ms, 60_000);
+    assert.equal(settings({ BRIDGE_SYNC_SECONDS: '1' }).sync_ms, 15_000);
+    assert.ok(settings({}).mirrors.endsWith('/.console-bridge/repos'));
+    assert.equal(d.repos.get('stevehetzl/invokedb'), '/m/invokedb');
+    assert.equal(d.repos.get('stevehetzl/workspace'), '/m/workspace');
+    // Never the owner's working checkouts in ~/dev
+    for (const dir of d.repos.values()) assert.ok(!dir.includes('/dev/'), dir);
+    // workspace is read, never drafted into
+    assert.ok(!draft_repos(d).includes('stevehetzl/workspace'));
+    assert.ok(draft_repos(d).includes('stevehetzl/dash'));
+    assert.match(repo_list(d), /stevehetzl\/workspace: \/m\/workspace \(the owner's notes/);
+});
+
+test('sync_commands: clone a missing copy, reset an existing one, leave other folders alone', () => {
+    const d = settings({ BRIDGE_MIRRORS: '/m' });
+    assert.deepEqual(sync_commands('stevehetzl/dash', '/m/dash', d, false), [
+        ['clone', '--quiet', '--depth', '1', '--single-branch', 'https://github.com/stevehetzl/dash.git', '/m/dash']
+    ]);
+    const update = sync_commands('stevehetzl/dash', '/m/dash', d, true);
+    assert.deepEqual(update.map(a => a[2]), ['fetch', 'reset', 'clean']);
+    assert.ok(update.every(a => a[0] === '-C' && a[1] === '/m/dash'));
+    assert.ok(update[1].includes('origin/HEAD'));
+    // A checkout outside the mirrors folder (someone's working copy) is never touched
+    assert.deepEqual(sync_commands('me/app', '/Users/me/dev/app', d, true), []);
+    assert.deepEqual(sync_commands('me/app', '/m/sub/app', d, true), []);
+    assert.deepEqual(sync_commands('../x', '/m/x', d, true), []);
 });
 
 test('stream_events turns Claude Code stream-json into the console events', () => {
