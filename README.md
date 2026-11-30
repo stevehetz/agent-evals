@@ -41,8 +41,8 @@ success rate and the median run time, then runs and cost per day by agent and a 
 agent. Cost is what the same tokens would cost on the Claude API, not a bill: the agents run
 on a Claude subscription. The other tabs are **Runs** (every run, each opening as a trace
 waterfall of its steps), **Time to signal** (from issue to merged and deployed, gap by gap,
-plus escaped defects) and **Evals** (the LLM judges' scores and how often they agree with
-hand labels).
+plus escaped defects) and **Evals** (the LLM judges' scores: pass rates, by week, and
+the failures with their reasoning).
 
 ### The Agent panel: planning work with Claude
 
@@ -70,8 +70,7 @@ Agent panel (browser) ──► bridge on the Mac mini (Tailscale only) ──�
   agent PR into a `work_items` row with its time-to-signal timestamps.
 - **The judges** (`npm run judge`, Claude Haiku 5.5 on the Claude API) score each finished
   agent PR on three rubrics: did it stay in its issue's **scope**, does it meet each **"Done
-  when"** item, and how good is the **code** by the repo's own `AGENTS.md`. Hand labels
-  measure how often each judge agrees with a person.
+  when"** item, and how good is the **code** by the repo's own `AGENTS.md`.
 - **The boards copy** keeps Work fast: the boards, the agent runs going now and the open PRs
   (`board_items`, `live_pipeline`) are copied into InvokeDB, so a Work load makes no GitHub
   call. A visit refreshes a copy over 15 s old in the background, and a small pinger on the
@@ -88,7 +87,7 @@ Agent panel (browser) ──► bridge on the Mac mini (Tailscale only) ──�
 | **Observability** | Runs, cost, success and run time per project and per agent, over time |
 | **Time to signal** | Issue → PR → CI → review → merge → deploy → E2E, median and p90 per gap |
 | **Escaped defects** | Merged agent PRs that needed fixing within 7 days, with the evidence |
-| **LLM as a judge** | Three versioned rubrics, pass rates, failures with reasoning, agreement with hand labels |
+| **LLM as a judge** | Three versioned rubrics, pass rates, pass rates by week, failures with reasoning |
 | **Agent panel** | Plans work with Claude, CLI-style, with saved conversations; files the drafted issues across repos in one click, optionally handed to the agents |
 | **Admin** | Whether the pinger, bridge, boards copy, collect and judges are alive |
 | **In the terminal** | `npm run status`: the Work view for a CLI session |
@@ -120,7 +119,6 @@ node scripts/setup-tables.mjs --dry-run && node scripts/setup-tables.mjs
 node scripts/projects.mjs add my-app --repo me/my-app --workflows claude,review   # measure a repo
 npm run collect [-- --project my-app]          # read new runs and PRs into InvokeDB
 npm run judge [-- --limit 20]                  # judge finished agent PRs (needs ANTHROPIC_API_KEY)
-npm run judge -- --sample-labels 15            # add PRs for hand labels (fill `passed` in InvokeDB)
 npm run status [-- --board 2 | --all | --json] # Needs you, In Progress, the next Todo items
 ```
 

@@ -7,8 +7,7 @@ import { GAPS } from '../lib/time-to-signal.mjs';
 test('every term the issue lists is defined', () => {
     const needed = [
         'project', 'agent', 'run', 'trace', 'span', 'work_item', 'outcome', 'success_rate',
-        'cost', 'median', 'p90', 'time_to_signal', 'escape', 'judge', 'score', 'pass_rate',
-        'hand_label', 'agreement'
+        'cost', 'median', 'p90', 'time_to_signal', 'escape', 'judge', 'score', 'pass_rate'
     ];
     for (const key of needed) assert.ok(GLOSSARY[key], key);
 });

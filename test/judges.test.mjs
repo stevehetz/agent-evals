@@ -10,9 +10,7 @@ import {
     diff_text,
     done_when_items,
     fit_details,
-    label_rows,
     pending,
-    pick_for_labels,
     read_answer,
     item_result_id,
     replay_result_id,
@@ -251,24 +249,3 @@ test('pending judges replayed cases by their own ids, and only those with replay
     );
 });
 
-test('pick_for_labels spreads the picks over the PRs and skips labelled ones', () => {
-    const items = Array.from({ length: 10 }, (_, i) => ({ pr: i + 1, outcome: 'merged' }));
-    assert.deepEqual(
-        pick_for_labels(items, [], 4).map(i => i.pr),
-        [1, 4, 7, 10]
-    );
-    assert.deepEqual(
-        pick_for_labels(items, [1, 2, 3, 4, 5, 6, 7], 5).map(i => i.pr),
-        [8, 9, 10]
-    );
-    assert.deepEqual(pick_for_labels(items, [], 1).map(i => i.pr), [10]);
-});
-
-test('label_rows makes one empty row per judge', () => {
-    const rows = label_rows({ project: 'p', item: { pr: 5 }, title: 't', url: 'u' });
-    assert.deepEqual(
-        rows.map(r => [r.judge, r.passed]),
-        JUDGES.map(j => [j.judge, null])
-    );
-    assert.equal(rows[0].question, scope.question);
-});

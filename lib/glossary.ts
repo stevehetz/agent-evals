@@ -185,18 +185,6 @@ export const GLOSSARY = {
         group: 'Evals',
         definition: 'The share of judged PRs a judge passed, over those it could score.'
     },
-    hand_label: {
-        term: 'Hand label',
-        group: 'Evals',
-        definition:
-            'The owner’s own pass or fail for a PR on one judge’s question, used to check the judge.'
-    },
-    agreement: {
-        term: 'Agreement',
-        group: 'Evals',
-        definition:
-            'How often a judge’s pass or fail matches the hand label. Stricter: the judge failed what the owner passed; looser: the other way round.'
-    },
     replay_label: {
         term: 'Replay label',
         group: 'Evals',

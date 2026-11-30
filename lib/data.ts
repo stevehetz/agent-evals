@@ -167,15 +167,6 @@ export async function eval_cases(): Promise<EvalCase[]> {
     return (await db().query_all(TABLE.eval_cases)) as EvalCase[];
 }
 
-export interface Label {
-    _id: string;
-    project: string;
-    pr: number;
-    judge: string;
-    passed: number | null;
-    note: string | null;
-}
-
 /** Every judge result of a project (#5; cached a few minutes). */
 export async function eval_results(project: string): Promise<EvalResult[]> {
     'use cache';
@@ -183,13 +174,6 @@ export async function eval_results(project: string): Promise<EvalResult[]> {
     return (await db().query_all(TABLE.eval_results, {
         filters: [in_project(project)]
     })) as EvalResult[];
-}
-
-/** The owner's hand labels for a project's judges (#5). */
-export async function labels(project: string): Promise<Label[]> {
-    'use cache';
-    cacheLife('minutes');
-    return (await db().query_all(TABLE.labels, { filters: [in_project(project)] })) as Label[];
 }
 
 export interface BoardItem {

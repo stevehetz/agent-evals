@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { Term } from '@/components/term';
-import { eval_results, project as get_project, labels, work_items } from '@/lib/data';
+import { eval_results, project as get_project, work_items } from '@/lib/data';
 import { eval_summary } from '@/lib/eval-stats.mjs';
 import { day_label, money, percent, project_path, repo_url } from '@/lib/format';
 import { JUDGE_MODEL } from '@/lib/judges.mjs';
@@ -14,7 +14,7 @@ export default function EvalsPage({ params }: Props) {
         <>
             <p className="page-note">
                 Whether the agents&apos; PRs stay in scope, finish their issue and are good code,
-                by LLM judges that are themselves checked against hand labels.
+                as scored by LLM judges.
             </p>
             <Suspense fallback={<p className="empty">Loading the judges’ results…</p>}>
                 <Evals params={params} />
@@ -36,20 +36,15 @@ async function Evals({ params }: { params: Props['params'] }) {
     const p = await get_project(slug);
     if (!p) notFound();
     const repo = repo_url(p.repo);
-    const [results, hand, items] = await Promise.all([
-        eval_results(p.project),
-        labels(p.project),
-        work_items(p.project)
-    ]);
-    const s = eval_summary(results, hand, items);
+    const [results, items] = await Promise.all([eval_results(p.project), work_items(p.project)]);
+    const s = eval_summary(results, items);
     const judges = s.per_judge;
 
     return (
         <>
             <p className="sub-inline">
                 Three LLM <Term id="judge">judges</Term> ({JUDGE_MODEL}) read each finished agent
-                PR with its issue and score it. <Term id="hand_label">Hand labels</Term> check the
-                judges themselves. {s.prs} PRs judged,{' '}
+                PR with its issue and score it. {s.prs} PRs judged,{' '}
                 {money(s.cost_usd)} so far. <a href={project_path(p.project, '/runs')}>Runs</a>{' '}
                 have the agents’ own cost.
             </p>
@@ -76,54 +71,6 @@ async function Evals({ params }: { params: Props['params'] }) {
                             </div>
                         ))}
                     </div>
-
-                    <section className="card">
-                        <h2>
-                            <Term id="agreement" /> with hand labels
-                        </h2>
-                        <p className="card-note">
-                            How often each judge’s pass or fail matches the owner’s own, over PRs
-                            labelled by hand. A judge that rarely agrees isn’t worth reading.
-                        </p>
-                        {judges.every(j => j.agreement.n === 0) ? (
-                            <p className="empty">
-                                No hand labels yet
-                                {judges.some(j => j.labels_waiting)
-                                    ? `: ${s.labelled_prs ? '' : 'the sampled PRs are '}waiting in the labels table in InvokeDB (set passed to 1 or 0)`
-                                    : ': run npm run judge -- --sample-labels 15, then fill in passed (1 or 0) in the labels table in InvokeDB'}
-                                .
-                            </p>
-                        ) : (
-                            <div className="table-wrap">
-                                <table>
-                                    <thead>
-                                        <tr>
-                                            <th>Judge</th>
-                                            <th className="r">Labelled</th>
-                                            <th className="r">Agreement</th>
-                                            <th className="r">Judge stricter</th>
-                                            <th className="r">Judge looser</th>
-                                            <th className="r">Waiting</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {judges.map(j => (
-                                            <tr key={j.judge}>
-                                                <td>{j.label}</td>
-                                                <td className="r num">{j.agreement.n}</td>
-                                                <td className="r num">
-                                                    {percent(j.agreement.rate)}
-                                                </td>
-                                                <td className="r num">{j.agreement.stricter}</td>
-                                                <td className="r num">{j.agreement.looser}</td>
-                                                <td className="r num">{j.labels_waiting}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </section>
 
                     <section className="card">
                         <h2>

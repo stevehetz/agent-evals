@@ -69,9 +69,8 @@ reviewer they measure), on Claude Haiku 5.5 with structured outputs, about $0.00
   pure logic, conventions, obvious bugs.
 
 Each judge is versioned in `judges`; results keep the judge version and model, so a changed
-rubric doesn't mix with older scores. A small hand-labelled set (`labels`, filled in by the
-owner in InvokeDB's grid) checks the judges themselves: agreement, and whether a judge errs
-stricter or looser. Rules in `lib/judges.mjs`; the page is `/evals/<project>/evals`.
+rubric doesn't mix with older scores. Rules in `lib/judges.mjs`; the page is
+`/evals/<project>/evals`.
 
 ## The app (Next.js)
 
@@ -125,4 +124,3 @@ stricter or looser. Rules in `lib/judges.mjs`; the page is `/evals/<project>/eva
 - For sign-in (#38): a GitHub OAuth App (callback
   `https://console.stevehetzel.com/auth/callback`) and `GITHUB_CLIENT_ID`,
   `GITHUB_CLIENT_SECRET`, `AUTH_SECRET` and `OWNER_LOGIN` in Vercel (README, "Signing in").
-- Hand labels: about 15 PRs, `passed` 1 or 0 per judge in the `labels` table.
