@@ -206,7 +206,11 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   label it lacks, `agent` included).
   Results show per card; a failure doesn't stop the rest and a retry skips those created. A
   body's `#draft-N` (the planner prompt asks for it) becomes `owner/name#number` once draft N
-  is created; a draft linking to one not created yet waits. GitHub's auto-add puts the issue
+  is created; a draft linking to one not created yet waits. A created draft stays shown as
+  created in this browser after a reload (#130, `lib/draft-created.mjs`: localStorage
+  `agent-created`, keyed by the conversation, the draft's repo and its original title, with the
+  filled body, the newest 200); on another device the buttons show again, and Create returns
+  "Already filed" for the same day. GitHub's auto-add puts the issue
   on its board. The owner's OAuth App has the callback
   `https://console.stevehetzel.com/auth/callback` (README, "Signing in"), so sign in there;
   from the old `agent-evals-app.vercel.app` host GitHub refuses the `redirect_uri`.
@@ -263,7 +267,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
   `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs`,
-  `agent-chat.mjs`, `markdown.mjs`, `admin-health.mjs`, `status.mjs`, `label-toggle.mjs`,
+  `agent-chat.mjs`, `draft-created.mjs`, `markdown.mjs`, `admin-health.mjs`, `status.mjs`, `label-toggle.mjs`,
   `replay.mjs` (#104: the replay suite's cases, their pick and rows, two labels compared; #105: the runner's branch, caller rewrite and issue; #106: the marker read back, a case's checks, totals and outcomes; #107: the comparison page's labels, default pair and links),
   `issue-create.mjs` (but its `file_issue`, given a `fetch`) and `auth.mjs` are pure (as are
   `live-copy.mjs`'s `live_rows`, `live_from_rows` and `diff_live`) (a
