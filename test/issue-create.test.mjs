@@ -113,10 +113,35 @@ test('file_issue posts the issue with the owner’s token', async () => {
 });
 
 test('file_issue returns an open issue of the same title instead of filing it twice', async () => {
-    const { f, calls } = fake([[200, [{ number: 7, title: 'Add a thing', html_url: 'u7' }]]]);
+    const labels = [{ name: 'bug' }, { name: 'Agent' }];
+    const { f, calls } = fake([[200, [{ number: 7, title: 'Add a thing', html_url: 'u7', labels }]]]);
     const r = await file_issue({ issue, session: OWNER, fetch: f });
     assert.deepEqual(r, { ok: true, repo: 'stevehetzl/invokedb', number: 7, url: 'u7', existing: true });
     assert.equal(calls.length, 1);
+});
+
+test('file_issue adds `agent` to an issue already filed without it', async () => {
+    const { f, calls } = fake([
+        [200, [{ number: 7, title: 'Add a thing', html_url: 'u7', labels: [{ name: 'bug' }] }]],
+        [200, [{ name: 'bug' }, { name: 'agent' }]]
+    ]);
+    const r = await file_issue({ issue, session: OWNER, fetch: f });
+    assert.deepEqual(r, { ok: true, repo: 'stevehetzl/invokedb', number: 7, url: 'u7', existing: true });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].method, 'POST');
+    assert.equal(calls[1].url, 'https://api.github.com/repos/stevehetzl/invokedb/issues/7/labels');
+    assert.equal(calls[1].headers.authorization, 'Bearer tok');
+    assert.deepEqual(JSON.parse(calls[1].body), { labels: ['agent'] });
+});
+
+test('file_issue says so when an issue already filed can’t get its labels', async () => {
+    const { f } = fake([
+        [200, [{ number: 7, title: 'Add a thing', html_url: 'u7', labels: [] }]],
+        [403, { message: 'Forbidden' }]
+    ]);
+    const r = await file_issue({ issue, session: OWNER, fetch: f });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /Already filed as stevehetzl\/invokedb#7, but adding bug, agent failed: .*HTTP 403: Forbidden/);
 });
 
 test('file_issue reports GitHub’s refusal and network errors, never retrying the POST', async () => {

@@ -149,7 +149,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   checked ones in the order shown, each in its own repo. The action checks `session()` and
   takes the repo only if a stored `board_items` row has it (`check_draft`), then posts the
   issue with the owner's token, never retried, after looking for an open issue of the same
-  title the owner opened that day (returned instead, so a lost answer doesn't file it twice).
+  title the owner opened that day (returned instead, so a lost answer doesn't file it twice, after adding any asked-for
+  label it lacks, `agent` included).
   Results show per card; a failure doesn't stop the rest and a retry skips those created. A
   body's `#draft-N` (the planner prompt asks for it) becomes `owner/name#number` once draft N
   is created; a draft linking to one not created yet waits. GitHub's auto-add puts the issue
