@@ -268,6 +268,19 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `page-note` line saying what it answers.
 - CI (`.github/workflows/ci.yml`): lint, typecheck (`next typegen && tsc`), tests and build on
   every PR and push to `main`.
+- **E2E after each deploy** (#18, `.github/workflows/e2e.yml`, on `deployment_status`, which
+  Vercel's GitHub app sets): a successful deploy runs the Playwright test in `e2e/`
+  (`npm run e2e`, `playwright.config.ts`; `E2E_BASE_URL`, default production) against
+  `https://console.stevehetzel.com` for production and the preview's own URL for a PR, with
+  the `x-vercel-protection-bypass` header from the repo secret
+  `VERCEL_AUTOMATION_BYPASS_SECRET` (without it previews are skipped). It only opens pages:
+  Evals lists `invokedb`; its overview, runs, a run's trace and time to signal show data; no
+  console errors from the app's origin. A failed deploy or E2E run reports with the build log
+  (`vercel inspect --logs`, secret `VERCEL_TOKEN`): production → one open issue
+  "Production deploy or E2E failed" (labelled `bug`, later failures comment on it), a preview
+  → a comment on its PR, and a Telegram message (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`).
+  Each secret is optional; what's missing is skipped with a notice. The E2E test isn't part
+  of `npm test` or CI (it needs a deploy). When a page's markup changes, keep `e2e/` in step.
 - **Hosting: Vercel**, live at **https://console.stevehetzel.com** (since 2026-11-29: a CNAME
   `console` in the owner's Cloudflare zone `stevehetzel.com`, **DNS only**, not proxied, so
   Vercel can issue its certificate); `https://agent-evals-app.vercel.app` stays attached and

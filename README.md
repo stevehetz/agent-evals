@@ -92,6 +92,7 @@ Agent panel (browser) ──► bridge on the Mac mini (Tailscale only) ──�
 | **Agent panel** | Plans work with Claude, CLI-style, with saved conversations; files the drafted issues across repos in one click, optionally handed to the agents |
 | **Admin** | Whether the pinger, bridge, boards copy, collect and judges are alive |
 | **In the terminal** | `npm run status`: the Work view for a CLI session |
+| **Deploy checks** | A Playwright test after every Vercel deploy; a failed deploy or test reported with its build log |
 
 **Coming:** a replay harness
 ([#86](https://github.com/stevehetzl/agent-console/issues/86)) that re-runs a fixed set of past
@@ -130,6 +131,25 @@ each hour, since GitHub's schedule skips runs. The board pinger runs on the Mac 
 # .env.local: BOARDS_REFRESH_SECRET=<the same value as in Vercel>
 pm2 start scripts/boards-pinger.mjs --name console-pinger && pm2 save
 ```
+
+### After each deploy (#18)
+
+`.github/workflows/e2e.yml` runs on every Vercel deploy's status. A successful deploy gets the
+Playwright test in `e2e/` (production at https://console.stevehetzel.com, a PR's preview at
+its own URL): the main pages load with data and no console errors. A failed deploy, or a
+failed test, is reported with the Vercel build log: an issue labelled `bug` for production
+(later failures comment on it), a comment on the PR for a preview, and a Telegram message.
+
+```sh
+npx playwright install chromium
+npm run e2e                                      # against production
+E2E_BASE_URL=http://localhost:3000 npm run e2e   # or any other deploy
+```
+
+Its repo secrets are each optional (without one, that part is skipped with a notice):
+`VERCEL_AUTOMATION_BYPASS_SECRET` (Vercel → Settings → Deployment Protection → Protection
+Bypass for Automation, to test previews), `VERCEL_TOKEN` (scope `steve-cfd0`, for the build
+log), and `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (the report).
 
 ### Configuration (Vercel)
 
