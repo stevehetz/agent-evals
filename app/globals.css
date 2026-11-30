@@ -1776,8 +1776,28 @@ a.pager-link:hover {
     text-decoration: none;
 }
 .agent-links {
+    flex: none;
     display: inline-flex;
     gap: 12px;
+    white-space: nowrap;
+}
+/* The keyboard hint takes what the links leave, right-aligned; each hint is one unbroken piece
+   (#113), and the container queries below drop hints rather than wrap them */
+.agent-keys {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 2px;
+    text-align: right;
+}
+.agent-key {
+    white-space: nowrap;
+}
+.agent-key + .agent-key::before {
+    content: '·';
+    margin: 0 6px;
 }
 /* The slash commands typing / lists (#84), just above the box */
 .agent-slash {
@@ -1891,6 +1911,38 @@ a.pager-link:hover {
     padding: 0 4px;
     border: 1px solid var(--border);
     border-radius: 4px;
+}
+/* Hints the panel has no room for are dropped, never wrapped (#113): / commands first, then
+   Shift+Enter; Enter and, while running, Esc stay. Widths: the links (~205px) and each hint
+   with room to spare; running needs Esc's ~75px more */
+@container agent (max-width: 600px) {
+    .agent-keys .key-commands {
+        display: none;
+    }
+}
+@container agent (max-width: 500px) {
+    .agent-keys .key-newline {
+        display: none;
+    }
+}
+@container agent (max-width: 680px) {
+    .agent-keys.running .key-commands {
+        display: none;
+    }
+}
+@container agent (max-width: 580px) {
+    .agent-keys.running .key-newline {
+        display: none;
+    }
+}
+/* Running on a panel too narrow for both, Esc stays */
+@container agent (max-width: 400px) {
+    .agent-keys.running .key-send {
+        display: none;
+    }
+    .agent-keys.running .key-stop::before {
+        content: none;
+    }
 }
 /* No room for the keyboard hint on a narrow panel or a phone */
 @container agent (max-width: 340px) {
