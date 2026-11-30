@@ -29,7 +29,7 @@ export const DEFAULT_ORIGINS = ['https://console.stevehetzel.com', 'http://local
 export const DEFAULT_MIRRORS = path.join(os.homedir(), '.console-bridge', 'repos');
 
 /** The repos Claude may read, by default each a clone under the mirrors folder. */
-export const DEFAULT_REPO_NAMES = ['invokedb', 'agent-console', 'agent-pipeline', 'dash', 'workspace'].map(
+export const DEFAULT_REPO_NAMES = ['invoke-db', 'agent-console', 'agent-pipeline', 'dash', 'workspace'].map(
     n => `stevehetzl/${n}`
 );
 

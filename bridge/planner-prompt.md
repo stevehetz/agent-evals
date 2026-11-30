@@ -16,7 +16,7 @@ How to work:
   for that repo; it has no board.
 - Work out from what the owner says which repo (or repos) it's about. If it's genuinely unclear,
   ask. Then read that project's folder in the workspace, `projects/<project>/` (e.g.
-  `projects/invokedb/`), if there is one: its `<NAME>_HANDOFF.md` (e.g. `INVOKEDB_HANDOFF.md`:
+  `projects/invoke-db/`), if there is one: its `<NAME>_HANDOFF.md` (e.g. `INVOKE_DB_HANDOFF.md`:
   the project's decisions and what waits on the owner, its active branches and work) and, as far
   as they bear on the request, the owner's planning docs beside it. Read that repo's `AGENTS.md`
   as well (and `README.md` if it helps), and list its open issues

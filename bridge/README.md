@@ -16,7 +16,7 @@ browser (on the tailnet) ──HTTPS──▶ tailscale serve :8443 ──▶ 12
   bridge's repos (`BRIDGE_REPOS`, listed in its prompt with their checkouts) it's about, and
   each draft names its repo (one outside the list comes back as null).
 - **It reads its own copies of `main` (#103), never the owner's working checkouts.** The
-  default repos (invokedb, agent-console, agent-pipeline, dash and the owner's notes,
+  default repos (invoke-db, agent-console, agent-pipeline, dash and the owner's notes,
   `workspace`) are clones in `BRIDGE_MIRRORS` (default `~/.console-bridge/repos`): cloned
   (shallow) when missing, and every `BRIDGE_SYNC_SECONDS` (default 60) fetched, reset hard to
   `origin/HEAD` and cleaned, skipped while a turn runs. So Claude sees what's merged on GitHub,
@@ -29,7 +29,7 @@ browser (on the tailnet) ──HTTPS──▶ tailscale serve :8443 ──▶ 12
   default `~/.console-bridge/workspace`, the same every turn so `--resume` finds the session)
   with the tools Read, Grep, Glob and Bash, `--permission-mode dontAsk` (anything not allowed
   is denied, never asked), no user/project settings and no MCP servers. Read, Grep and Glob are
-  allowed only under the repos' checkouts, by absolute path (`Read(//Users/…/invokedb/**)`):
+  allowed only under the repos' checkouts, by absolute path (`Read(//Users/…/invoke-db/**)`):
   files elsewhere on the Mac mini (`~/.ssh`, `~/.claude.json`, other projects) are denied to the
   file tools and to shell reads. Bash runs only `gh issue list/view`, each on its own (`cd …
   &&` chains are refused); writes (`touch`, redirects) are denied. Files that may hold secrets
@@ -88,7 +88,7 @@ browser (on the tailnet) ──HTTPS──▶ tailscale serve :8443 ──▶ 12
    BRIDGE_OWNER=you@example.com
    # optional: BRIDGE_PORT=8787  BRIDGE_MODEL=...  BRIDGE_TIMEOUT_S=300
    # BRIDGE_CONVERSATIONS=/Users/you/.console-bridge/conversations   (where conversations are kept)
-   # BRIDGE_REPOS=stevehetzl/invokedb=/Users/you/.console-bridge/repos/invokedb,...
+   # BRIDGE_REPOS=stevehetzl/invoke-db=/Users/you/.console-bridge/repos/invoke-db,...
    #   (default: the five repos, as the bridge's own clones in BRIDGE_MIRRORS)
    # BRIDGE_MIRRORS=/Users/you/.console-bridge/repos   BRIDGE_SYNC_SECONDS=60
    ```

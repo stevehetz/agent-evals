@@ -10,7 +10,7 @@ import {
 test('the InvokeDB project row is valid and keeps the old settings', () => {
     const p = project_settings(INVOKEDB_PROJECT);
     assert.equal(p.project, 'invokedb');
-    assert.equal(p.repo, 'stevehetzl/invokedb');
+    assert.equal(p.repo, 'stevehetzl/invoke-db');
     assert.deepEqual(p.agent_workflows, [
         'implement',
         'revise',
@@ -65,6 +65,6 @@ test('active_projects skips off, invalid and repeated rows', () => {
         got.map(p => p.project),
         ['invokedb', 'two']
     );
-    assert.equal(got[0].name, 'InvokeDB', 'the first row wins');
+    assert.equal(got[0].name, 'invoke-db', 'the first row wins');
     assert.equal(warnings.length, 2);
 });

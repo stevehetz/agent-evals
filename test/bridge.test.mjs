@@ -207,7 +207,7 @@ test('the default repos are the bridge\'s own clones, workspace among them as no
     assert.equal(d.sync_ms, 60_000);
     assert.equal(settings({ BRIDGE_SYNC_SECONDS: '1' }).sync_ms, 15_000);
     assert.ok(settings({}).mirrors.endsWith('/.console-bridge/repos'));
-    assert.equal(d.repos.get('stevehetzl/invokedb'), '/m/invokedb');
+    assert.equal(d.repos.get('stevehetzl/invoke-db'), '/m/invoke-db');
     assert.equal(d.repos.get('stevehetzl/workspace'), '/m/workspace');
     // Never the owner's working checkouts in ~/dev
     for (const dir of d.repos.values()) assert.ok(!dir.includes('/dev/'), dir);

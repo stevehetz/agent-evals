@@ -12,7 +12,7 @@ an observability dashboard. Its own project slug is `agent-console` (`/p/agent-e
 and `/evals/agent-evals/*` redirect). Names that stay `agent-evals` belong to other services: the old
 `agent-evals-app.vercel.app` domain (still attached), the read-only key `agent-evals-vercel`,
 and the Anthropic Console workspace. The data lives in **InvokeDB** (https://invokedb.com, the owner's own product, repo
-`stevehetzl/invokedb`, checked out at `~/dev/invokedb`) in the owner's personal account.
+`stevehetzl/invoke-db`, checked out at `~/dev/invokedb`) in the owner's personal account.
 
 **Projects** (#11, shown under Evals since #49): each project is a GitHub repo whose agents are Claude Code in GitHub Actions
 (a row of the `projects` table: slug, repo, which workflows are agents, the agent PR label, and
@@ -367,7 +367,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `BOARDS_REFRESH_SECRET` (the pinger's; the same value in the Mac mini's `.env.local`). Nothing in the repo configures Vercel; a new env var is added in the
   project's settings, then redeployed.
 - **Dates read back from InvokeDB** are ISO 8601 UTC with milliseconds since
-  stevehetzl/invokedb#365 (2026-11-28). Before that they were `YYYY-MM-DD hh:mm:SS A`, UTC, to
+  stevehetzl/invoke-db#365 (2026-11-28). Before that they were `YYYY-MM-DD hh:mm:SS A`, UTC, to
   the minute; `parse_db_date` (`lib/dates.mjs`) reads both, so keep using it, and
   `changed_fields` still compares work-item dates to the minute (harmless). Durations are
   their own `duration_ms` columns.
@@ -409,7 +409,7 @@ update, since the admin area refuses an admin's own account).
 - Every change has an issue; branch `<issue>-<slug>`, open a PR with `Closes #N`. Merge only when
   the owner says so. Commit or push only when asked or when working an issue.
 - **No `Co-Authored-By` or other Claude attribution** in commits or PRs.
-- Gaps found in InvokeDB (missing API or MCP features) become issues in `stevehetzl/invokedb`,
+- Gaps found in InvokeDB (missing API or MCP features) become issues in `stevehetzl/invoke-db`,
   not workarounds here when they're small to fix there.
 
 ### The cloud agent (stevehetzl/agent-pipeline)
