@@ -116,7 +116,7 @@ Without the first three, there's no Sign in link and the app works as before. On
 ### After each deploy: E2E and failure reports (#18)
 
 Vercel records every deploy as a GitHub Deployment, and `.github/workflows/e2e.yml` runs on its
-status (until #87 moves it there, the workflow waits as `docs/e2e-workflow.yml`). When a deploy succeeds it runs the Playwright test in `e2e/` against it (production at
+status. When a deploy succeeds it runs the Playwright test in `e2e/` against it (production at
 https://console.stevehetzel.com, a PR's preview at its own URL): Evals lists `invokedb`, and the
 project's overview, runs, a run's trace and time to signal load with data, with no console
 errors. When a deploy fails, or the test does, it reports it with the Vercel build log

@@ -211,8 +211,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 - CI (`.github/workflows/ci.yml`): lint, typecheck (`next typegen && tsc`), tests and build on
   every PR and push to `main`.
 - **E2E after each deploy** (#18, `.github/workflows/e2e.yml`, on `deployment_status`, which
-  Vercel's GitHub app sets; until #87 moves it there it waits as `docs/e2e-workflow.yml`, since
-  an agent can't push workflow files): a successful deploy runs the Playwright test in `e2e/`
+  Vercel's GitHub app sets): a successful deploy runs the Playwright test in `e2e/`
   (`npm run e2e`, `playwright.config.ts`; `E2E_BASE_URL`, default production) against
   `https://console.stevehetzel.com` for production and the preview's own URL for a PR, with
   the `x-vercel-protection-bypass` header from the repo secret

@@ -1,6 +1,3 @@
-# Belongs at .github/workflows/e2e.yml (#87: an agent can't push workflow files, so the owner
-# moves it there).
-#
 # Checks every Vercel deploy (#18). Vercel's GitHub app records each deploy as a GitHub
 # Deployment (`main` → Production, each PR → Preview) and sets its status; this runs on it:
 #
