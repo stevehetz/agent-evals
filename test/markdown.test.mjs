@@ -111,3 +111,78 @@ test('no raw HTML: tags stay text, and only http(s) and mailto links are kept', 
     assert.equal(safe_href('/relative'), null);
     assert.equal(safe_href(''), null);
 });
+
+const cell = t => (t ? [text(t)] : []);
+
+test('parse_markdown: a GFM table, with its header, rows and alignment (#98)', () => {
+    assert.deepEqual(parse_markdown('| Repo | Open | Status |\n| :--- | --: | :-: |\n| invokedb | 3 | ok |\n| console | 12 | busy |'), [
+        {
+            type: 'table',
+            align: ['left', 'right', 'center'],
+            head: [cell('Repo'), cell('Open'), cell('Status')],
+            rows: [
+                [cell('invokedb'), cell('3'), cell('ok')],
+                [cell('console'), cell('12'), cell('busy')]
+            ]
+        }
+    ]);
+    // No colon is no alignment
+    assert.deepEqual(parse_markdown('| a | b |\n|---|---|')[0].align, [null, null]);
+});
+
+test('parse_markdown: a table without outer pipes, after a paragraph, then more text', () => {
+    assert.deepEqual(parse_markdown('Issues:\na | b\n--- | ---\n1 | 2\n\nDone.'), [
+        { type: 'paragraph', children: [text('Issues:')] },
+        { type: 'table', align: [null, null], head: [cell('a'), cell('b')], rows: [[cell('1'), cell('2')]] },
+        { type: 'paragraph', children: [text('Done.')] }
+    ]);
+});
+
+test('parse_markdown: an escaped pipe in a cell, and inline Markdown in cells', () => {
+    const [table] = parse_markdown('| Expr | Note |\n| --- | --- |\n| `a \\| b` | **bold** and [link](https://a.dev) |');
+    assert.deepEqual(table.rows, [
+        [
+            [{ type: 'code', text: 'a | b' }],
+            [{ type: 'strong', children: [text('bold')] }, text(' and '), { type: 'link', href: 'https://a.dev', children: [text('link')] }]
+        ]
+    ]);
+});
+
+test('parse_markdown: table rows are padded or cut to the header width', () => {
+    const [table] = parse_markdown('| a | b | c |\n| - | - | - |\n| 1 |\n| 1 | 2 | 3 | 4 |');
+    assert.deepEqual(table.rows, [
+        [cell('1'), [], []],
+        [cell('1'), cell('2'), cell('3')]
+    ]);
+});
+
+test('parse_markdown: a header row without a valid delimiter row stays a paragraph', () => {
+    assert.deepEqual(parse_markdown('| a | b |\n| 1 | 2 |'), [
+        { type: 'paragraph', children: [text('| a | b |'), { type: 'br' }, text('| 1 | 2 |')] }
+    ]);
+    // A delimiter row with another number of cells isn't one
+    assert.equal(parse_markdown('| a | b |\n| --- |')[0].type, 'paragraph');
+    assert.equal(parse_markdown('| a |')[0].type, 'paragraph');
+});
+
+test('parse_markdown: a table cut off mid-stream shows the rows that came', () => {
+    assert.deepEqual(parse_markdown('| a | b |\n| --- | --- |'), [
+        { type: 'table', align: [null, null], head: [cell('a'), cell('b')], rows: [] }
+    ]);
+    assert.deepEqual(parse_markdown('| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3'), [
+        {
+            type: 'table',
+            align: [null, null],
+            head: [cell('a'), cell('b')],
+            rows: [
+                [cell('1'), cell('2')],
+                [cell('3'), []]
+            ]
+        }
+    ]);
+});
+
+test('parse_markdown: a <script> in a table cell stays text', () => {
+    const [table] = parse_markdown('| x |\n| --- |\n| <script>alert(1)</script> |');
+    assert.deepEqual(table.rows, [[cell('<script>alert(1)</script>')]]);
+});
