@@ -240,6 +240,11 @@ a.account-item {
 .health-table td:nth-child(2) {
     white-space: nowrap;
 }
+/* Details wrap (the global td rule doesn't), so a long repo list or error stays in the card */
+.health-table td:nth-child(3) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 .health-error {
     overflow-wrap: anywhere;
 }
