@@ -46,7 +46,7 @@ hand labels).
 
 ### The Agent panel: planning work with Claude
 
-![The Agent panel: a floating chat, "What should get done?"](docs/screenshots/agent-panel.png)
+<img src="docs/screenshots/agent-panel.png" alt="The Agent panel: a floating chat, &quot;What should get done?&quot;" width="437">
 
 For the signed-in owner, the header's **Agent** button opens a chat with Claude Code running
 on the owner's Mac mini. Describe a change in any repo; Claude reads the code and the open
