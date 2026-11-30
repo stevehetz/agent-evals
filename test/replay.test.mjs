@@ -3,13 +3,149 @@ import assert from "node:assert/strict";
 import { JUDGES } from "../lib/judges.mjs";
 import {
   case_id,
+  case_outcomes,
   case_row,
+  case_totals,
+  checks_passed,
   compare_labels,
   kind_of,
+  parse_marker,
   pick_cases,
   replay_candidates,
+  replay_fields,
+  replay_issue,
+  replay_marker,
   size_of,
+  strip_marker,
 } from "../lib/replay.mjs";
+import { replay_result_id } from "../lib/judges.mjs";
+import { markers_of } from "../lib/collect.mjs";
+
+const MARKED = "replay-v1:stevehetzl/agent-console#45";
+
+test("parse_marker reads the runner's marker line back (#106)", () => {
+  const c = {
+    case_id: MARKED,
+    repo: "stevehetzl/agent-console",
+    issue: 45,
+    title: "Add a thing",
+    body: "Do it.\n\n**Done when**\n- [ ] it's done\n",
+    base_sha: "a".repeat(40),
+  };
+  const { body } = replay_issue(c, "base-1.2");
+  assert.equal(body.trimEnd().split("\n").pop(), `\`${replay_marker("base-1.2", MARKED)}\``);
+  assert.deepEqual(parse_marker(body), { label: "base-1.2", case_id: MARKED });
+  assert.equal(strip_marker(body), "Do it.\n\n**Done when**\n- [ ] it's done");
+  // bare, with CRLF, the last one wins
+  assert.deepEqual(parse_marker(`x\r\nreplay:a:one\r\n  replay:b:two  \r\n`), {
+    label: "b",
+    case_id: "two",
+  });
+  // not a marker: inside a sentence, no case, a bad label, nothing
+  assert.equal(parse_marker("see replay:a:b here"), null);
+  assert.equal(parse_marker("replay:label:"), null);
+  assert.equal(parse_marker("replay:-x:case"), null);
+  assert.equal(parse_marker(null), null);
+  assert.equal(strip_marker("no marker\n"), "no marker");
+});
+
+test("markers_of maps the sandbox's issues to their markers, PRs left out", () => {
+  const markers = markers_of([
+    { number: 3, body: `Body\n\n\`replay:base:${MARKED}\`` },
+    { number: 4, body: "no marker" },
+    { number: 5, body: null },
+    { number: 6, body: `\`replay:base:${MARKED}\``, pull_request: {} },
+  ]);
+  assert.deepEqual([...markers], [[3, { label: "base", case_id: MARKED }]]);
+});
+
+test("replay_fields gives a run or work item its label and case, by issue or PR", () => {
+  const markers = new Map([[3, { label: "base", case_id: MARKED }]]);
+  const want = { replay_label: "base", case_id: MARKED };
+  assert.deepEqual(replay_fields({ issue: 3, pr: 8 }, markers), want);
+  assert.deepEqual(replay_fields({ issue: null, pr: 8 }, markers, new Map([[8, 3]])), want);
+  assert.deepEqual(replay_fields({ issue: 4, pr: null }, markers), {});
+  assert.deepEqual(replay_fields({ issue: null, pr: null }, markers), {});
+});
+
+test("checks_passed is the first finished CI run after the PR opened", () => {
+  const run = (created_at, conclusion, status = "completed") => ({ created_at, conclusion, status });
+  const opened = "2026-11-30T10:00:00Z";
+  assert.equal(checks_passed([], opened), null);
+  assert.equal(
+    checks_passed(
+      [
+        run("2026-11-30T09:00:00Z", "failure"), // before the PR
+        run("2026-11-30T10:05:00Z", "success"),
+        run("2026-11-30T10:01:00Z", "cancelled"), // passed over
+        run("2026-11-30T10:02:00Z", null, "in_progress"),
+      ],
+      opened,
+    ),
+    1,
+  );
+  assert.equal(
+    checks_passed([run("2026-11-30T10:01:00Z", "failure"), run("2026-11-30T10:09:00Z", "success")], opened),
+    0,
+  );
+});
+
+test("case_totals sums turns and duration over the runs that have them", () => {
+  assert.deepEqual(
+    case_totals([
+      { num_turns: 10, duration_ms: 60_000 },
+      { num_turns: "5", duration_ms: null },
+      { num_turns: "", duration_ms: 1_000 },
+    ]),
+    { num_turns: 15, duration_ms: 61_000 },
+  );
+  assert.deepEqual(case_totals([]), { num_turns: null, duration_ms: null });
+});
+
+test("case_outcomes groups the replay project's rows by label, for compare_labels", () => {
+  const w = (pr, label, id, extra = {}) => ({
+    project: "replay",
+    pr,
+    replay_label: label,
+    case_id: id,
+    checks: 1,
+    cost_usd: 1.5,
+    num_turns: 20,
+    duration_ms: 600_000,
+    ...extra,
+  });
+  const r = (label, id, judge, passed, version = 1) => ({
+    result_id: replay_result_id(label, id, { judge, version }),
+    replay_label: label,
+    case_id: id,
+    judge,
+    judge_version: version,
+    passed,
+  });
+  const out = case_outcomes(
+    [
+      w(1, "a", "c1"),
+      w(2, "b", "c1", { checks: 0, cost_usd: "2" }),
+      w(3, "b", "c1", { checks: "", cost_usd: null }), // newer PR for the same case wins
+      { pr: 4, outcome: "merged" }, // no marker
+    ],
+    [r("a", "c1", "scope", 1), r("a", "c1", "quality", 0), r("a", "c1", "quality", 1, 0), r("b", "c1", "scope", null)],
+  );
+  assert.deepEqual(Object.keys(out).sort(), ["a", "b"]);
+  assert.deepEqual(out.a, [
+    {
+      case_id: "c1",
+      judges: { scope: 1, done_when: null, quality: 0 },
+      checks: 1,
+      cost_usd: 1.5,
+      duration_ms: 600_000,
+      num_turns: 20,
+    },
+  ]);
+  assert.deepEqual([out.b[0].checks, out.b[0].cost_usd, out.b[0].judges.scope], [null, null, null]);
+  const cmp = compare_labels(out.a, out.b);
+  assert.equal(cmp.cases.length, 1);
+});
 
 const PROJECT = "agent-console";
 const REPO = "stevehetzl/agent-console";

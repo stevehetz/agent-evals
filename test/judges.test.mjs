@@ -14,6 +14,8 @@ import {
     pending,
     pick_for_labels,
     read_answer,
+    item_result_id,
+    replay_result_id,
     result_id,
     result_row,
     user_prompt
@@ -200,6 +202,52 @@ test('pending lists finished PRs with judges still to run, newest first', () => 
     assert.deepEqual(
         todo.map(t => [t.item.pr, t.judges.map(j => j.judge)]),
         [[1, ['done_when', 'quality']]]
+    );
+});
+
+const CASE = 'replay-v1:stevehetzl/agent-console#45';
+
+test('a replayed case\'s results are keyed by its label and case, not its PR (#106)', () => {
+    assert.equal(replay_result_id('base', CASE, scope), `replay:base:${CASE}:scope:v1`);
+    const item = { pr: 9, replay_label: 'base', case_id: CASE };
+    assert.equal(item_result_id('replay', item, quality), `replay:base:${CASE}:quality:v1`);
+    assert.equal(item_result_id('p', { pr: 9 }, quality), 'p:pr:9:quality:v1');
+    const row = result_row({
+        project: 'replay',
+        pr: 9,
+        item,
+        judge: done_when,
+        judged: { score: 1, passed: true, reasoning: 'r' },
+        model: 'm',
+        cost: 0.002,
+        at: 'x'
+    });
+    assert.deepEqual(
+        [row.result_id, row.subject, row.replay_label, row.case_id, row.pr, row.project],
+        [`replay:base:${CASE}:done_when:v1`, `replay:base:${CASE}`, 'base', CASE, 9, 'replay']
+    );
+    // a real PR's row has no replay columns
+    const real = result_row({ project: 'p', pr: 9, item: { pr: 9 }, judge: scope, judged: { reasoning: 'r' }, model: null, cost: 0, at: 'x' });
+    assert.equal(real.result_id, 'p:pr:9:scope:v1');
+    assert.equal('case_id' in real, false);
+});
+
+test('pending judges replayed cases by their own ids, and only those with replays_only', () => {
+    const items = [
+        { pr: 1, outcome: 'merged', replay_label: 'base', case_id: CASE },
+        { pr: 2, outcome: 'merged' }, // a sandbox PR without a marker
+        { pr: 3, outcome: 'stuck', replay_label: 'next', case_id: CASE }, // left to the owner
+        { pr: 4, outcome: 'open', replay_label: 'next', case_id: 'x' },
+        { pr: 5, outcome: 'stuck' } // a real PR still in the works
+    ];
+    const done = JUDGES.map(j => replay_result_id('base', CASE, j));
+    assert.deepEqual(
+        pending(items, done, 'replay', { replays_only: true }).map(t => [t.item.pr, t.judges.length]),
+        [[3, 3]]
+    );
+    assert.deepEqual(
+        pending(items, done, 'p').map(t => t.item.pr),
+        [3, 2]
     );
 });
 

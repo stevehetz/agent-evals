@@ -79,6 +79,20 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   to or opens anything in a source repo. Pushing workflow files needs a token with the
   **`workflow` scope** (the owner's `gh`); agents can't reach the sandbox, so they only use
   `--dry-run`, which prints every step and writes nothing.
+- **Replays collected and judged** (#106; `REPLAY_PROJECT` in `lib/projects.mjs`, the rules in
+  `lib/replay.mjs`): the sandbox is the project **`replay`** (a `projects` row the owner adds,
+  #108, with `agent_pr_label` and `ci_workflow` so it gets work items and checks). The
+  collector reads each sandbox issue's marker (`parse_marker`, `markers_of` in
+  `lib/collect.mjs`) and puts `replay_label` and `case_id` on its runs and PR's `work_items`
+  row (`replay_fields`), with `checks` (its first finished CI run passed: `checks_passed`),
+  `num_turns` and `duration_ms` over its runs (`case_totals`; `cost_usd` as for any PR); no
+  escapes, and merged or closed it's final. `npm run judge` judges only marked PRs there,
+  once merged, closed, stuck or held, against the issue without its marker (`strip_marker`),
+  with the same prompts; a result's id is `replay:<label>:<case id>:<judge>:v<n>`
+  (`replay_result_id`, `item_result_id`) and it carries `replay_label` and `case_id`.
+  `case_outcomes` turns the project's rows into `compare_labels`' input. Replays stay apart:
+  their rows are all under project `replay`, the Evals All table leaves it out, Work leaves out
+  the sandbox's items and PRs (`is_sandbox_row`), and they're never hand-labelled.
 - **Hand labels** (`labels` table): `npm run judge -- --sample-labels N` adds N finished PRs
   spread over time, one row per judge with `passed` empty; the owner fills in 1 or 0 (and a
   `note`) in InvokeDB's grid. `lib/eval-stats.mjs` turns them into each judge's agreement
@@ -238,7 +252,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
   `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs`,
   `agent-chat.mjs`, `markdown.mjs`, `admin-health.mjs`, `status.mjs`, `label-toggle.mjs`,
-  `replay.mjs` (#104: the replay suite's cases, their pick and rows, two labels compared; #105: the runner's branch, caller rewrite and issue),
+  `replay.mjs` (#104: the replay suite's cases, their pick and rows, two labels compared; #105: the runner's branch, caller rewrite and issue; #106: the marker read back, a case's checks, totals and outcomes),
   `issue-create.mjs` (but its `file_issue`, given a `fetch`) and `auth.mjs` are pure (as are
   `live-copy.mjs`'s `live_rows`, `live_from_rows` and `diff_live`) (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a

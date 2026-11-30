@@ -34,7 +34,8 @@ import {
     system_prompt,
     user_prompt
 } from '../lib/judges.mjs';
-import { active_projects } from '../lib/projects.mjs';
+import { active_projects, is_replay_project } from '../lib/projects.mjs';
+import { strip_marker } from '../lib/replay.mjs';
 import { TABLE } from '../lib/schema.mjs';
 
 const env_file = fileURLToPath(new URL('../.env.local', import.meta.url));
@@ -94,7 +95,10 @@ async function judge_all() {
                 fields: ['result_id']
             })
         ).map(r => r.result_id);
-        let todo = pending(items, done, p.project).filter(x => !only_pr || x.item.pr === only_pr);
+        // The replay project (#106): only replayed cases, each judged against its case's issue
+        let todo = pending(items, done, p.project, { replays_only: is_replay_project(p) }).filter(
+            x => !only_pr || x.item.pr === only_pr
+        );
         todo = todo.slice(0, left);
         left -= todo.length;
         console.log(`${p.project}: ${todo.length} PRs to judge`);
@@ -119,7 +123,7 @@ async function judge_pr(client, project, { item, judges }) {
     const out = { rows: [], skipped: 0, failed: 0 };
     let subject;
     try {
-        subject = await load_subject(project.repo, item, judges);
+        subject = await load_subject(project, item, judges);
     } catch (e) {
         console.error(`  #${item.pr}: couldn't read it from GitHub: ${e.message}`);
         out.failed = judges.length;
@@ -133,6 +137,7 @@ async function judge_pr(client, project, { item, judges }) {
                 result_row({
                     project: project.project,
                     pr: item.pr,
+                    item,
                     judge,
                     judged: { reasoning: why_not },
                     model: null,
@@ -187,6 +192,7 @@ async function judge_pr(client, project, { item, judges }) {
                 result_row({
                     project: project.project,
                     pr: item.pr,
+                    item,
                     judge,
                     judged,
                     model: res.model,
@@ -213,8 +219,13 @@ async function judge_pr(client, project, { item, judges }) {
     return out;
 }
 
-/** What the judges read about a PR: its issue, the owner's comments, its diff, AGENTS.md. */
-async function load_subject(repo, item, judges) {
+/**
+ * What the judges read about a PR: its issue, the owner's comments, its diff, AGENTS.md. A
+ * replayed case's issue is read without its marker line, as the case's issue was.
+ */
+async function load_subject(project, item, judges) {
+    const repo = project.repo;
+    const replay = is_replay_project(project);
     const owner = repo.split('/')[0].toLowerCase();
     const pr = await gh.json(`/repos/${repo}/pulls/${item.pr}`);
     const files = await gh.list(`/repos/${repo}/pulls/${item.pr}/files`);
@@ -222,7 +233,7 @@ async function load_subject(repo, item, judges) {
     let owner_comments = [];
     if (item.issue) {
         const i = await gh.json(`/repos/${repo}/issues/${item.issue}`);
-        issue = { number: i.number, title: i.title, body: i.body ?? '' };
+        issue = { number: i.number, title: i.title, body: replay ? strip_marker(i.body) : (i.body ?? '') };
         const comments = await gh.list(`/repos/${repo}/issues/${item.issue}/comments`);
         owner_comments = comments
             .filter(c => c.user?.login?.toLowerCase() === owner)
@@ -261,7 +272,8 @@ async function save_judges() {
 
 /** Adds `n` PRs per project to `labels` for the owner to label. */
 async function sample_labels(n) {
-    for (const p of projects) {
+    // replays aren't hand-labelled: the labels measure the judges on real work
+    for (const p of projects.filter(p => !is_replay_project(p))) {
         const filters = [{ column: 'project', op: 'eq', value: p.project }];
         const items = await db.query_all(TABLE.work_items, { filters });
         const labelled = (await db.query_all(TABLE.labels, { filters, fields: ['pr'] })).map(r => r.pr);
