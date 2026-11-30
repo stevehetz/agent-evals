@@ -4,17 +4,22 @@ import { JUDGES } from "../lib/judges.mjs";
 import {
   case_id,
   case_outcomes,
+  case_refs,
   case_row,
   case_totals,
   checks_passed,
   compare_labels,
+  default_labels,
+  is_baseline,
   kind_of,
   parse_marker,
   pick_cases,
   replay_candidates,
   replay_fields,
   replay_issue,
+  replay_labels,
   replay_marker,
+  replay_prs,
   size_of,
   strip_marker,
 } from "../lib/replay.mjs";
@@ -458,4 +463,115 @@ test("compare_labels: a case missing from one label, and no-score values", () =>
     done_when: null,
     quality: null,
   });
+});
+
+test("is_baseline knows a v1 label by its name (#107)", () => {
+  assert.equal(is_baseline("v1"), true);
+  assert.equal(is_baseline("v1-2026-12-01"), true);
+  assert.equal(is_baseline("V1.2"), true);
+  assert.equal(is_baseline("v10"), false);
+  assert.equal(is_baseline("sonnet-try"), false);
+  assert.equal(is_baseline(""), false);
+});
+
+const replay_item = (label, id, pr, opened = null) => ({
+  replay_label: label,
+  case_id: id,
+  pr,
+  pr_opened_at: opened,
+});
+
+test("replay_labels: newest first, with their cases", () => {
+  const items = [
+    replay_item("v1-a", "c1", 1, "2026-11-01T10:00:00.000Z"),
+    replay_item("v1-a", "c2", 2, "2026-11-01T11:00:00.000Z"),
+    replay_item("try", "c1", 3, "2026-11-03T10:00:00.000Z"),
+    replay_item("v1-b", "c1", 4, "2026-11-02T10:00:00.000Z"),
+    replay_item("v1-b", "c1", 5),
+    { pr: 9, case_id: "c1" }, // no label: not a replay
+  ];
+  assert.deepEqual(replay_labels(items), [
+    { label: "try", cases: 1, baseline: false },
+    { label: "v1-b", cases: 1, baseline: true },
+    { label: "v1-a", cases: 2, baseline: true },
+  ]);
+  assert.deepEqual(replay_labels([]), []);
+});
+
+test("default_labels: the newest against the last v1 baseline, or as asked", () => {
+  const labels = [
+    { label: "try", baseline: false },
+    { label: "other", baseline: false },
+    { label: "v1-b", baseline: true },
+    { label: "v1-a", baseline: true },
+  ];
+  assert.deepEqual(default_labels(labels), { a: "v1-b", b: "try" });
+  assert.deepEqual(default_labels(labels, { a: "v1-a", b: "other" }), {
+    a: "v1-a",
+    b: "other",
+  });
+  // an unknown label is ignored
+  assert.deepEqual(default_labels(labels, { a: "nope", b: "nope" }), {
+    a: "v1-b",
+    b: "try",
+  });
+  // only a asked: b is the newest other
+  assert.deepEqual(default_labels(labels, { a: "try" }), {
+    a: "try",
+    b: "other",
+  });
+  // the newest is a baseline: a is the baseline before it
+  assert.deepEqual(default_labels(labels.slice(2)), { a: "v1-a", b: "v1-b" });
+  // no baseline: the next newest
+  assert.deepEqual(default_labels(labels.slice(0, 2)), { a: "other", b: "try" });
+  assert.deepEqual(default_labels(labels.slice(0, 1)), { a: null, b: "try" });
+  assert.deepEqual(default_labels([]), { a: null, b: null });
+});
+
+test("case_refs reads each case's reference PR and title", () => {
+  const row = case_row(
+    {
+      project: "agent-console",
+      repo: "stevehetzl/agent-console",
+      issue: 45,
+      title: "Create issues",
+      body: "b",
+      pr: 61,
+      base_sha: "a".repeat(40),
+      merged_at: null,
+      lines_changed: 10,
+      tags: { kind: "feature", size: "s" },
+    },
+    "replay-v1",
+  );
+  const refs = case_refs([
+    row,
+    { case_id: "bad", input: "{", expected: "nope" },
+    {},
+  ]);
+  assert.deepEqual(refs.get(row.case_id), {
+    repo: "stevehetzl/agent-console",
+    pr: 61,
+    issue: 45,
+    title: "Create issues",
+  });
+  assert.deepEqual(refs.get("bad"), {
+    repo: null,
+    pr: null,
+    issue: null,
+    title: null,
+  });
+  assert.equal(refs.size, 2);
+});
+
+test("replay_prs: each label's newest PR per case", () => {
+  const got = replay_prs([
+    replay_item("a", "c1", 4),
+    replay_item("a", "c1", 7),
+    replay_item("a", "c1", 5),
+    replay_item("b", "c1", 8),
+    replay_item("b", "c2", null),
+  ]);
+  assert.deepEqual([...got.get("a")], [["c1", 7]]);
+  assert.deepEqual([...got.get("b")], [["c1", 8]]);
 });

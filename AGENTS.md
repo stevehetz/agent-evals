@@ -93,6 +93,17 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `case_outcomes` turns the project's rows into `compare_labels`' input. Replays stay apart:
   their rows are all under project `replay`, the Evals All table leaves it out, Work leaves out
   the sandbox's items and PRs (`is_sandbox_row`), and they're never hand-labelled.
+- **The comparison page** (#107, `app/evals/replay/page.tsx`, linked from Evals; its rules in
+  `lib/replay.mjs`): `/evals/replay?a=<label>&b=<label>` (a static segment, so it takes the
+  `replay` project's overview; its other tabs stay) compares two labels: a column each with
+  every judge's pass rate, checks passed and the median cost, duration and turns, then per
+  case both outcomes with the case's reference PR (`case_refs`, from `eval_cases`, read across
+  projects) and each replay PR in the sandbox (`replay_prs`), a case that got worse
+  highlighted with what it lost (`compare_labels`). Labels come newest first
+  (`replay_labels`); by default (`default_labels`) B is the newest and A the newest
+  **baseline**, a label named `v1` or `v1<sep>…` (`is_baseline`: the rows don't keep the
+  runner's `--ref`, so name baseline replays `v1-<date>`), else the next newest. With no
+  replays it says how to run one.
 - **Hand labels** (`labels` table): `npm run judge -- --sample-labels N` adds N finished PRs
   spread over time, one row per judge with `passed` empty; the owner fills in 1 or 0 (and a
   `note`) in InvokeDB's grid. `lib/eval-stats.mjs` turns them into each judge's agreement
@@ -252,7 +263,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
   `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs`,
   `agent-chat.mjs`, `markdown.mjs`, `admin-health.mjs`, `status.mjs`, `label-toggle.mjs`,
-  `replay.mjs` (#104: the replay suite's cases, their pick and rows, two labels compared; #105: the runner's branch, caller rewrite and issue; #106: the marker read back, a case's checks, totals and outcomes),
+  `replay.mjs` (#104: the replay suite's cases, their pick and rows, two labels compared; #105: the runner's branch, caller rewrite and issue; #106: the marker read back, a case's checks, totals and outcomes; #107: the comparison page's labels, default pair and links),
   `issue-create.mjs` (but its `file_issue`, given a `fetch`) and `auth.mjs` are pure (as are
   `live-copy.mjs`'s `live_rows`, `live_from_rows` and `diff_live`) (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
@@ -285,7 +296,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   side by side from the PR's opening, so both are timed from it and the merge from the later;
   below it the escape rate per day or week of the merge, and the escapes with their evidence),
   `/evals/<project>/evals` (#5: each judge's pass rate, its agreement with the hand labels, pass
-  rates by week of the merge, the failed judgments with their reasoning), `/auth/login`,
+  rates by week of the merge, the failed judgments with their reasoning), `/evals/replay`
+  (#107, two replay labels compared, above), `/auth/login`,
   `/auth/callback` and `/auth/logout` (#38, sign in, below; the callback returns to `/`;
   `/plan`, the Agent panel's first home, redirects to `/`), `/admin` (#79, owner only, below)
   and `/about`

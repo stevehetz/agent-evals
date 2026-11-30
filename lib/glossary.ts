@@ -197,6 +197,18 @@ export const GLOSSARY = {
         definition:
             'How often a judge’s pass or fail matches the hand label. Stricter: the judge failed what the owner passed; looser: the other way round.'
     },
+    replay_label: {
+        term: 'Replay label',
+        group: 'Evals',
+        definition:
+            'The name of one replay of the suite’s past issues in the sandbox under one setup of the pipeline (its ref and model). A label named v1… is a baseline: the pipeline as released.'
+    },
+    replay_checks: {
+        term: 'Checks (replay)',
+        group: 'Evals',
+        definition:
+            'Whether a replayed case’s PR passed its first finished CI run: lint, typecheck, tests and build.'
+    },
     board: {
         term: 'Board',
         group: 'Work',

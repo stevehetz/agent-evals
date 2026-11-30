@@ -116,6 +116,12 @@ export interface WorkItem {
     escaped_by?: number | null;
     escape_kind?: string | null;
     escape_files?: string | null;
+    /** A replayed case's PR (#106, project `replay`) */
+    replay_label?: string | null;
+    case_id?: string | null;
+    checks?: number | null;
+    num_turns?: number | null;
+    duration_ms?: number | null;
 }
 
 /** Every work item of a project, for time to signal (one per agent PR; cached a few minutes). */
@@ -141,6 +147,24 @@ export interface EvalResult {
     judged_at: string;
     cost_usd: number | null;
     project: string;
+    replay_label?: string | null;
+    case_id?: string | null;
+}
+
+export interface EvalCase {
+    case_id: string;
+    dataset: string;
+    input: string;
+    expected: string;
+    tags: string;
+    project: string;
+}
+
+/** Every replay case (#104), for the replay comparison's reference PRs (#107). */
+export async function eval_cases(): Promise<EvalCase[]> {
+    'use cache';
+    cacheLife('minutes');
+    return (await db().query_all(TABLE.eval_cases)) as EvalCase[];
 }
 
 export interface Label {
