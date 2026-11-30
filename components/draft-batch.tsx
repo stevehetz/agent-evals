@@ -6,9 +6,14 @@
 // the Server Action (lib/issue-actions.ts), which checks the session and the repo itself. A
 // failure shows on its card and doesn't stop the rest; a retry skips the ones created. A body's
 // `#draft-N` (the Nth draft here) becomes the real `owner/name#number` once that one exists.
+// A created draft stays shown as created in this browser after a reload (#130): each create is
+// saved in localStorage (lib/draft-created.mjs), keyed by the conversation, the draft's repo and
+// its original title, with the filled body so later drafts' links still resolve. On another
+// device the buttons show again, and Create returns "Already filed" for the same day.
 import { useState } from 'react';
 import { create_issue, type CreateResult } from '@/lib/issue-actions';
 import { fill_refs, to_create } from '@/lib/issue-create.mjs';
+import { CREATED_KEY, find_created, parse_created, save_created } from '@/lib/draft-created.mjs';
 
 export interface Draft {
     repo: string | null;
@@ -32,10 +37,39 @@ interface Card {
     error: string | null;
 }
 
-export function DraftBatch({ drafts }: { drafts: Draft[] }) {
-    const [cards, setCards] = useState<Card[]>(() =>
-        drafts.map(d => ({ title: d.title, body: d.body, include: true, created: null, error: null }))
-    );
+type Saved = ReturnType<typeof parse_created>;
+
+function load_created(): Saved {
+    try {
+        return parse_created(window.localStorage.getItem(CREATED_KEY));
+    } catch {
+        return [];
+    }
+}
+
+/** Remembers a created draft of this conversation in this browser (nothing without an id). */
+function remember_created(conversation: string | null, draft: Draft, created: Created, body: string) {
+    if (!conversation) return;
+    try {
+        const list = save_created(load_created(), conversation, draft.repo, draft.title, created, body);
+        window.localStorage.setItem(CREATED_KEY, JSON.stringify(list));
+    } catch {}
+}
+
+export function DraftBatch({ drafts, conversationId }: { drafts: Draft[]; conversationId: string | null }) {
+    const [cards, setCards] = useState<Card[]>(() => {
+        const saved = conversationId ? load_created() : [];
+        return drafts.map(d => {
+            const s = find_created(saved, conversationId, d.repo, d.title);
+            return {
+                title: d.title,
+                body: s ? s.body : d.body,
+                include: true,
+                created: s ? { repo: s.repo, number: s.number, url: s.url, existing: s.existing } : null,
+                error: null
+            };
+        });
+    });
     const [busy, setBusy] = useState<number | null>(null);
     // Whether the run in progress adds `agent`, so only the clicked button says "Creating…"
     const [busyAgent, setBusyAgent] = useState(false);
@@ -73,13 +107,14 @@ export function DraftBatch({ drafts }: { drafts: Draft[] }) {
                     result = { ok: false, error: 'Couldn’t reach the console. Try again.' };
                 }
             }
-            const patch: Partial<Card> = result.ok
-                ? {
-                      created: { repo: result.repo, number: result.number, url: result.url, existing: result.existing },
-                      body,
-                      error: null
-                  }
-                : { error: result.error };
+            let patch: Partial<Card>;
+            if (result.ok) {
+                const created = { repo: result.repo, number: result.number, url: result.url, existing: result.existing };
+                remember_created(conversationId, drafts[i], created, body);
+                patch = { created, body, error: null };
+            } else {
+                patch = { error: result.error };
+            }
             Object.assign(c, patch);
             set(i, patch);
         }

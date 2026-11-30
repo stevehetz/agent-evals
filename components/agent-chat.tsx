@@ -663,7 +663,10 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                                 </div>
                             )}
                             {t.error && <p className="plan-error">{t.error}</p>}
-                            {t.drafts.length > 0 && <DraftBatch drafts={t.drafts} />}
+                            {t.drafts.length > 0 && (
+                                // Keyed by the conversation, so another one's drafts start afresh
+                                <DraftBatch key={conversationId ?? ''} drafts={t.drafts} conversationId={conversationId} />
+                            )}
                         </li>
                     );
                 })}
