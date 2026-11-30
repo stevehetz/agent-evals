@@ -152,7 +152,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   Each group collapses, and which are open is remembered in this browser (#132,
   `components/work-group.tsx`, its rules `lib/work-groups.mjs`: localStorage `work-groups`,
   `{ [group]: boolean }`, shared by every board; rendered open, the saved state applied on
-  mount, kept through the 15 s refresh; nothing saved or no storage, all open). It's read-only
+  mount, kept through the 15 s refresh; nothing saved or no storage, each group's default,
+  #144: Done closed, the rest open, and Done open on its later pages so a pager link lands on it). It's read-only
   (owner's call, 2026-11-29) but for one write, the owner's `agent` toggle (#39, below); this
   app is meant to become the pipeline's console.
 - **The `agent` toggle** (#39, `lib/label-toggle.mjs`, the one place for its rules; the Server
