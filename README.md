@@ -124,6 +124,27 @@ npm run judge -- --sample-labels 15            # add PRs for hand labels (fill `
 npm run status [-- --board 2 | --all | --json] # Needs you, In Progress, the next Todo items
 ```
 
+### Replaying cases
+
+Before a `v1` move that changes behaviour, a model switch or a big Claude Code release, replay a
+dataset's cases (`eval_cases`) in the private `stevehetzl/pipeline-sandbox` under the candidate
+agent-pipeline ref (and model), by hand:
+
+```sh
+npm run replay -- --dataset replay-v1 --label <name> --ref <agent-pipeline ref> \
+  [--model <id>] [--case <case id>] [--timeout <minutes>] --dry-run   # print the plan first
+npm run replay -- --dataset replay-v1 --label <name> --ref <ref>       # then replay
+```
+
+Each case, one at a time, gets a branch `replay/<label>/<case>` in the sandbox (the source repo's
+tree at the case's base commit as one fresh commit, without its workflows or `.env*` files, with
+the sandbox's workflows calling agent-pipeline at `--ref`), an issue there with a
+`replay:<label>:<case>` marker line, and `implement.yml` dispatched on that branch; the runner
+waits for implement and the review, and prints a line per case. Nothing is pushed to or opened
+in the source repos. Pushing workflow files needs a token with the **`workflow` scope**: run it
+with the owner's `gh` (`gh auth refresh -s workflow`). A label is used once: a case whose branch
+exists is skipped.
+
 `.github/workflows/collect.yml` collects and judges every hour; the Mac mini also starts it
 each hour, since GitHub's schedule skips runs. The board pinger runs on the Mac mini too:
 
