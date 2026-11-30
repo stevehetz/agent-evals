@@ -1,0 +1,325 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { JUDGES } from "../lib/judges.mjs";
+import {
+  case_id,
+  case_row,
+  compare_labels,
+  kind_of,
+  pick_cases,
+  replay_candidates,
+  size_of,
+} from "../lib/replay.mjs";
+
+const PROJECT = "agent-console";
+const REPO = "stevehetzl/agent-console";
+
+const item = (pr, extra = {}) => ({
+  project: PROJECT,
+  issue: pr - 100,
+  pr,
+  outcome: "merged",
+  merged_at: `2026-11-${String(pr - 100).padStart(2, "0")}T12:00:00.000Z`,
+  lines_changed: 40,
+  escaped: 0,
+  ...extra,
+});
+
+const pass_all = (pr, passed = 1, extra = {}) =>
+  JUDGES.map((j) => ({
+    project: PROJECT,
+    pr,
+    judge: j.judge,
+    judge_version: j.version,
+    passed,
+    ...extra,
+  }));
+
+const issue = (number, labels = ["enhancement"]) => ({
+  number,
+  title: `Issue ${number}`,
+  body: `Body of ${number}`,
+  labels,
+});
+
+test("kind_of and size_of", () => {
+  assert.equal(kind_of(["bug", "agent"]), "bug");
+  assert.equal(kind_of(["documentation"]), "docs");
+  assert.equal(kind_of(["enhancement"]), "feature");
+  assert.equal(kind_of(), "feature");
+  assert.equal(size_of(50), "s");
+  assert.equal(size_of(51), "m");
+  assert.equal(size_of(300), "m");
+  assert.equal(size_of(301), "l");
+  assert.equal(size_of(null), null);
+});
+
+test("replay_candidates keeps merged, unescaped PRs that passed every judge", () => {
+  const items = [
+    item(101),
+    item(102, { escaped: 1 }), // escaped
+    item(103), // a judge failed
+    item(104, { escaped: null }), // escape not decided yet
+    item(105, { outcome: "closed" }), // not merged
+    item(106, { project: "invokedb" }), // another project
+    item(107), // in the escapes list
+    item(108), // only an old version of a judge passed
+    item(109, { lines_changed: 500 }), // no issue text
+  ];
+  const results = [
+    ...pass_all(101),
+    ...pass_all(102),
+    ...pass_all(103).map((r, i) => (i === 1 ? { ...r, passed: 0 } : r)),
+    ...pass_all(104),
+    ...pass_all(105),
+    ...pass_all(106, 1, { project: "invokedb" }),
+    ...pass_all(107),
+    ...pass_all(108).map((r, i) =>
+      i === 0 ? { ...r, judge_version: r.judge_version - 1 } : r,
+    ),
+    ...pass_all(109),
+  ];
+  const issues = [1, 2, 3, 4, 5, 6, 7, 8].map((n) =>
+    issue(n, n === 1 ? ["bug"] : ["enhancement"]),
+  );
+  const got = replay_candidates(
+    items,
+    results,
+    [
+      { pr: 107, project: PROJECT },
+      { pr: 101, project: "invokedb" },
+    ],
+    {
+      repo: REPO,
+      issues,
+      prs: [{ number: 101, base_sha: "abc123" }],
+    },
+  );
+  assert.deepEqual(got, [
+    {
+      project: PROJECT,
+      repo: REPO,
+      issue: 1,
+      title: "Issue 1",
+      body: "Body of 1",
+      pr: 101,
+      base_sha: "abc123",
+      merged_at: "2026-11-01T12:00:00.000Z",
+      lines_changed: 40,
+      tags: { kind: "bug", size: "s" },
+    },
+  ]);
+});
+
+test("replay_candidates: base_sha null when unknown, newest first, numbers in the escapes list", () => {
+  const items = [item(101), item(103), item(102)];
+  const results = [...pass_all(101), ...pass_all(102), ...pass_all(103)];
+  const got = replay_candidates(items, results, [102], {
+    repo: REPO,
+    issues: [issue(1), issue(2), issue(3)],
+  });
+  assert.deepEqual(
+    got.map((c) => [c.pr, c.base_sha]),
+    [
+      [103, null],
+      [101, null],
+    ],
+  );
+});
+
+const cand = (pr, kind, size, day) => ({
+  project: PROJECT,
+  repo: REPO,
+  issue: pr,
+  title: `#${pr}`,
+  body: "",
+  pr,
+  base_sha: null,
+  merged_at: `2026-11-${String(day).padStart(2, "0")}T00:00:00.000Z`,
+  lines_changed: null,
+  tags: { kind, size },
+});
+
+test("pick_cases spreads over kinds and sizes and is stable", () => {
+  const pool = [];
+  let pr = 1;
+  for (const kind of ["bug", "feature", "docs"]) {
+    for (const size of ["s", "m", "l"]) {
+      for (let d = 1; d <= 3; d++)
+        pool.push(cand(pr++, kind, size, d + (pr % 5)));
+    }
+  }
+  // Many more small features than anything else
+  for (let d = 10; d < 25; d++) pool.push(cand(pr++, "feature", "s", d));
+
+  const picked = pick_cases(pool, 10);
+  assert.equal(picked.length, 10);
+  const groups = new Set(picked.map((c) => `${c.tags.kind}/${c.tags.size}`));
+  assert.equal(
+    groups.size,
+    9,
+    "every kind × size group before a second from any",
+  );
+
+  // A short pick still covers each kind and each size
+  const three = pick_cases(pool, 3);
+  assert.deepEqual(
+    new Set(three.map((c) => c.tags.kind)),
+    new Set(["bug", "feature", "docs"]),
+  );
+  assert.deepEqual(
+    new Set(three.map((c) => c.tags.size)),
+    new Set(["s", "m", "l"]),
+  );
+
+  // Newest first within a group: the small feature is the newest one
+  const fs = picked.find(
+    (c) => c.tags.kind === "feature" && c.tags.size === "s",
+  );
+  assert.equal(fs.merged_at, "2026-11-24T00:00:00.000Z");
+
+  // Same input in another order → same output
+  const shuffled = [...pool].reverse();
+  assert.deepEqual(pick_cases(shuffled, 10), picked);
+  assert.deepEqual(pick_cases(pool, 10), picked);
+});
+
+test("pick_cases with fewer candidates than n takes them all", () => {
+  const pool = [
+    cand(1, "bug", "s", 1),
+    cand(2, "bug", "s", 2),
+    cand(3, "docs", null, 3),
+  ];
+  const picked = pick_cases(pool);
+  assert.deepEqual(
+    picked.map((c) => c.pr),
+    [2, 3, 1],
+  );
+});
+
+test("case_row makes the eval_cases row", () => {
+  const c = {
+    ...cand(42, "bug", "m", 5),
+    issue: 7,
+    title: "Fix it",
+    body: "Steps",
+    base_sha: "deadbeef",
+  };
+  const row = case_row(c, "replay");
+  assert.equal(case_id(c), `replay-v1:${REPO}#7`);
+  assert.deepEqual(row, {
+    case_id: `replay-v1:${REPO}#7`,
+    dataset: "replay",
+    input: JSON.stringify({
+      repo: REPO,
+      issue: 7,
+      title: "Fix it",
+      body: "Steps",
+      base_sha: "deadbeef",
+    }),
+    expected: JSON.stringify({ repo: REPO, pr: 42, base_sha: "deadbeef" }),
+    tags: "kind:bug,size:m",
+    project: PROJECT,
+  });
+});
+
+test("case_row cuts a long body to fit 2,000 characters, with a marker", () => {
+  for (const body of ["x".repeat(5000), '"\n'.repeat(3000), "é".repeat(4000)]) {
+    const row = case_row({ ...cand(1, "feature", "l", 1), body }, "replay");
+    assert.ok(row.input.length <= 2000, `input is ${row.input.length}`);
+    assert.ok(row.input.length > 1900, "uses most of the cell");
+    const input = JSON.parse(row.input);
+    assert.match(input.body, /\[… body cut: \d+ characters omitted\]$/);
+    const kept = input.body.replace(
+      /\n\n\[… body cut: \d+ characters omitted\]$/,
+      "",
+    );
+    assert.ok(body.startsWith(kept));
+    assert.equal(
+      Number(input.body.match(/(\d+) characters omitted/)[1]),
+      body.length - kept.length,
+    );
+    for (const v of Object.values(row)) assert.ok(String(v).length <= 2000);
+  }
+  const short = case_row(
+    { ...cand(1, "feature", "l", 1), body: "short" },
+    "replay",
+  );
+  assert.equal(JSON.parse(short.input).body, "short");
+});
+
+const outcome = (case_id, judges, checks, cost, extra = {}) => ({
+  case_id,
+  judges,
+  checks,
+  cost_usd: cost,
+  duration_ms: cost * 1000,
+  num_turns: cost * 10,
+  ...extra,
+});
+const all = (v) => ({ scope: v, done_when: v, quality: v });
+
+test("compare_labels: rates, medians and a regression", () => {
+  const a = [
+    outcome("c1", all(1), 1, 1),
+    outcome("c2", all(1), 1, 2),
+    outcome("c3", { scope: 1, done_when: 0, quality: 1 }, 0, 3),
+  ];
+  const b = [
+    outcome("c1", all(1), 1, 2),
+    outcome("c2", { scope: 1, done_when: 0, quality: 1 }, 0, 4),
+    outcome("c3", all(1), 1, 6),
+  ];
+  const got = compare_labels(a, b);
+  assert.deepEqual(got.a, {
+    cases: 3,
+    judges: { scope: 1, done_when: 2 / 3, quality: 1 },
+    checks: 2 / 3,
+    median_cost_usd: 2,
+    median_duration_ms: 2000,
+    median_turns: 20,
+  });
+  assert.equal(got.b.median_cost_usd, 4);
+  assert.equal(got.worse, 1);
+  assert.deepEqual(
+    got.cases.map((c) => [c.case_id, c.worse, c.lost]),
+    [
+      ["c1", false, []],
+      ["c2", true, ["done_when", "checks"]],
+      ["c3", false, []],
+    ],
+  );
+  assert.equal(got.cases[1].a, a[1]);
+  assert.equal(got.cases[1].b, b[1]);
+});
+
+test("compare_labels: a case missing from one label, and no-score values", () => {
+  const a = [outcome("c1", all(1), 1, 1), outcome("c2", all(1), 1, 1)];
+  const b = [
+    outcome("c2", all(null), null, 1, { num_turns: null }),
+    outcome("c3", all(0), 0, 1),
+  ];
+  const got = compare_labels(a, b);
+  assert.deepEqual(
+    got.cases.map((c) => [
+      c.case_id,
+      c.a?.case_id ?? null,
+      c.b?.case_id ?? null,
+      c.worse,
+    ]),
+    [
+      ["c1", "c1", null, false],
+      ["c2", "c2", "c2", false],
+      ["c3", null, "c3", false],
+    ],
+  );
+  assert.equal(got.worse, 0);
+  assert.deepEqual(got.b.judges, { scope: 0, done_when: 0, quality: 0 });
+  assert.equal(got.b.checks, 0);
+  assert.equal(got.b.median_turns, 10);
+  assert.deepEqual(compare_labels([], []).a.judges, {
+    scope: null,
+    done_when: null,
+    quality: null,
+  });
+});
