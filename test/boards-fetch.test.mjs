@@ -118,6 +118,25 @@ test('fetch_board_items adds each owner\'s open PRs labelled needs-owner, with n
     assert.match(search.vars.q, /label:needs-owner,hold user:stevehetzl/);
 });
 
+test('fetch_board_items leaves out the replay sandbox\'s items and PRs (#106)', async () => {
+    const sandbox = { repository: { nameWithOwner: 'stevehetzl/pipeline-sandbox' } };
+    const gh = fake_github({
+        boards: { 1: [[issue('a', 1), issue('s', 2, sandbox)]] },
+        needs_owner: [
+            {
+                number: 5,
+                title: 'Replay PR',
+                url: 'https://github.com/stevehetzl/pipeline-sandbox/pull/5',
+                updatedAt: '2026-11-29T09:00:00Z',
+                ...sandbox,
+                labels: { nodes: [{ name: 'needs-owner' }] }
+            }
+        ]
+    });
+    const rows = await fetch_board_items(gh, ['stevehetzl']);
+    assert.deepEqual(rows.map(r => r.item_id), ['a']);
+});
+
 test('fetch_board_items throws when the token can\'t read the boards, or GitHub fails', async () => {
     await assert.rejects(
         fetch_board_items(fake_github({ projects: 'none' }), ['stevehetzl']),

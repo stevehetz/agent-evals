@@ -7,6 +7,7 @@ import { all_runs, projects } from '@/lib/data';
 import { parse_db_date } from '@/lib/dates.mjs';
 import { parse_sort, PROJECT_COLUMNS, sort_href, sort_projects } from '@/lib/evals-nav.mjs';
 import { money, percent, project_path, repo_url, when } from '@/lib/format';
+import { is_replay_project } from '@/lib/projects.mjs';
 import { overview } from '@/lib/stats.mjs';
 
 export const metadata: Metadata = { title: 'Evals · agent-console' };
@@ -49,7 +50,8 @@ export default function EvalsPage({ searchParams }: Props) {
 async function Projects({ searchParams }: Pick<Props, 'searchParams'>) {
     await connection();
     const query = await searchParams;
-    const list = await projects();
+    // The replay project's runs (#106) are replays, not work: they don't count among the projects
+    const list = (await projects()).filter(p => !is_replay_project(p.project));
     if (!list.length) {
         return <div className="card empty">No projects yet (scripts/projects.mjs add).</div>;
     }
