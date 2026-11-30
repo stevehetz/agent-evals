@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agreement, current_results, eval_summary, parse_details } from '../lib/eval-stats.mjs';
+import { current_results, eval_summary, parse_details } from '../lib/eval-stats.mjs';
 
 const JUDGES = [
     { judge: 'scope', version: 2, label: 'Scope', question: 'q1' },
@@ -39,32 +39,15 @@ test('current_results keeps only each judge’s current version', () => {
     assert.equal(current_results(RESULTS, JUDGES).length, 6);
 });
 
-test('agreement counts matches, and which way the judge erred', () => {
-    const labels = [
-        { pr: 1, passed: 1 },
-        { pr: 2, passed: 1 }, // judge failed it: stricter
-        { pr: 3, passed: 0 }, // judge has no verdict: not counted
-        { pr: 9, passed: 1 } // not judged: not counted
-    ];
-    const a = agreement(current_results(RESULTS, JUDGES).filter(x => x.judge === 'scope'), labels);
-    assert.deepEqual(a, { n: 2, agree: 1, stricter: 1, looser: 0, rate: 0.5 });
-    assert.equal(agreement([], []).rate, null);
-});
-
 test('eval_summary: per judge, by week, the failures and the cost', () => {
-    const labels = [
-        { pr: 2, judge: 'quality', passed: 1 },
-        { pr: 1, judge: 'quality', passed: null }
-    ];
-    const s = eval_summary(RESULTS, labels, ITEMS, { judges: JUDGES });
+    const s = eval_summary(RESULTS, ITEMS, { judges: JUDGES });
     const [scope, quality] = s.per_judge;
     assert.deepEqual(
         [scope.judged, scope.decided, scope.passed, scope.no_score, scope.pass_rate],
         [3, 2, 1, 1, 0.5]
     );
     assert.equal(scope.mean_score, 0.5);
-    assert.deepEqual([quality.agreement.n, quality.agreement.looser, quality.agreement.stricter], [1, 0, 1]);
-    assert.equal(quality.labels_waiting, 1);
+    assert.deepEqual([quality.judged, quality.decided, quality.passed], [3, 3, 2]);
     assert.deepEqual(
         s.by_week.map(w => [w.week, w.judges.scope?.rate ?? null, w.judges.quality?.rate ?? null]),
         [
@@ -81,7 +64,6 @@ test('eval_summary: per judge, by week, the failures and the cost', () => {
     );
     assert.deepEqual(s.failed[0].details, { verdict: 'out_of_scope' });
     assert.equal(s.prs, 3);
-    assert.equal(s.labelled_prs, 1);
     assert.equal(Math.round(s.cost_usd * 100) / 100, 0.06);
 });
 

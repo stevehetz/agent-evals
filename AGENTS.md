@@ -100,7 +100,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   (`replay_result_id`, `item_result_id`) and it carries `replay_label` and `case_id`.
   `case_outcomes` turns the project's rows into `compare_labels`' input. Replays stay apart:
   their rows are all under project `replay`, the Evals All table leaves it out, Work leaves out
-  the sandbox's items and PRs (`is_sandbox_row`), and they're never hand-labelled.
+  the sandbox's items and PRs (`is_sandbox_row`).
 - **The comparison page** (#107, `app/evals/replay/page.tsx`, linked from Evals; its rules in
   `lib/replay.mjs`): `/evals/replay?a=<label>&b=<label>` (a static segment, so it takes the
   `replay` project's overview; its other tabs stay) compares two labels: a column each with
@@ -112,10 +112,6 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   **baseline**, a label named `v1` or `v1<sep>…` (`is_baseline`: the rows don't keep the
   runner's `--ref`, so name baseline replays `v1-<date>`), else the next newest. With no
   replays it says how to run one.
-- **Hand labels** (`labels` table): `npm run judge -- --sample-labels N` adds N finished PRs
-  spread over time, one row per judge with `passed` empty; the owner fills in 1 or 0 (and a
-  `note`) in InvokeDB's grid. `lib/eval-stats.mjs` turns them into each judge's agreement
-  (and whether it errs stricter or looser) on the Evals page.
 - **Work** (#30, `lib/boards.mjs`, the one place for its rules) shows **a copy of the boards
   kept in InvokeDB** (#77, owner's call 2026-11-29: reading GitHub on each load took ~6 s,
   and Vercel's cache isn't shared between instances). `lib/boards-fetch.mjs`
@@ -291,7 +287,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   and the slowest items; a merged PR and what followed it → its escape, and work items → the
   escape rate; a `projects` row → checked settings; milliseconds → '1 h 5 min' or
   '1.5h', re-exported by `format.ts`; a PR → a judge's prompt, its answer → a score; results
-  and labels → the Evals page; a path → the project picker's links, projects → the All
+  → the Evals page; a path → the project picker's links, projects → the All
   table's sort; settings and a cookie → the owner's session or none) and have unit tests in
   `test/` (`npm test`, `node:test`); new pure logic gets tests too. `github.mjs`,
   `invokedb.mjs` and `anthropic.mjs` are thin clients, `collect.mjs` and `scripts/judge.mjs`
@@ -315,8 +311,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `/evals/<project>/signal` (time to signal; CI and the review run
   side by side from the PR's opening, so both are timed from it and the merge from the later;
   below it the escape rate per day or week of the merge, and the escapes with their evidence),
-  `/evals/<project>/evals` (#5: each judge's pass rate, its agreement with the hand labels, pass
-  rates by week of the merge, the failed judgments with their reasoning), `/evals/replay`
+  `/evals/<project>/evals` (#5: each judge's pass rate, pass rates by week of the merge, the failed judgments with their reasoning), `/evals/replay`
   (#107, two replay labels compared, above), `/auth/login`,
   `/auth/callback` and `/auth/logout` (#38, sign in, below; the callback returns to `/`;
   `/plan`, the Agent panel's first home, redirects to `/`), `/admin` (#79, owner only, below)

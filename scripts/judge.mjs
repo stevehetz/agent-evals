@@ -4,11 +4,9 @@
 // current version is skipped, so a run only judges what's new.
 //
 //   node scripts/judge.mjs [--project <slug>] [--pr N] [--limit N] [--dry-run]
-//   node scripts/judge.mjs --sample-labels N [--project <slug>]
 //
 // --limit: at most N PRs this run (newest first). --dry-run: builds the prompts and prints
-// their sizes, calls no model and writes nothing. --sample-labels: adds N PRs to the `labels`
-// table for the owner to label by hand in InvokeDB (one row per judge, `passed` empty).
+// their sizes, calls no model and writes nothing.
 //
 // Reads INVOKEDB_API_KEY (read-write) and ANTHROPIC_API_KEY from .env.local, and GITHUB_TOKEN
 // or the `gh` login.
@@ -26,9 +24,7 @@ import {
     diff_text,
     done_when_items,
     judge_row,
-    label_rows,
     pending,
-    pick_for_labels,
     read_answer,
     result_row,
     system_prompt,
@@ -60,7 +56,6 @@ const dry_run = args.includes('--dry-run');
 const only = arg('--project');
 const only_pr = number_arg('--pr');
 const limit = number_arg('--limit') ?? Infinity;
-const sample = number_arg('--sample-labels');
 
 const gh = new GitHub();
 const db = new InvokeDB();
@@ -72,11 +67,7 @@ if (only && projects.length === 0) {
     process.exit(1);
 }
 
-if (sample) {
-    await sample_labels(sample);
-} else {
-    await judge_all();
-}
+await judge_all();
 
 async function judge_all() {
     const client = dry_run ? null : anthropic();
@@ -267,23 +258,5 @@ async function save_judges() {
     if (rows.length) {
         await db.insert(TABLE.judges, rows);
         console.log(`Saved ${rows.map(r => `${r.judge} v${r.version}`).join(', ')} to judges`);
-    }
-}
-
-/** Adds `n` PRs per project to `labels` for the owner to label. */
-async function sample_labels(n) {
-    // replays aren't hand-labelled: the labels measure the judges on real work
-    for (const p of projects.filter(p => !is_replay_project(p))) {
-        const filters = [{ column: 'project', op: 'eq', value: p.project }];
-        const items = await db.query_all(TABLE.work_items, { filters });
-        const labelled = (await db.query_all(TABLE.labels, { filters, fields: ['pr'] })).map(r => r.pr);
-        const picked = pick_for_labels(items, labelled, n);
-        const rows = [];
-        for (const item of picked) {
-            const pr = await gh.json(`/repos/${p.repo}/pulls/${item.pr}`);
-            rows.push(...label_rows({ project: p.project, item, title: pr.title, url: pr.html_url }));
-        }
-        console.log(`${p.project}: ${picked.length} PRs to label (${picked.map(i => `#${i.pr}`).join(', ')})`);
-        if (!dry_run && rows.length) await db.insert(TABLE.labels, rows);
     }
 }
