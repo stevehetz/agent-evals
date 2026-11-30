@@ -770,7 +770,7 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                                 ? 'Claude is working; what you send goes next'
                                 : turns.length
                                   ? 'Answer, or ask for changes'
-                                  : 'Describe what you want done…'
+                                  : 'Describe what you want done… (paste a screenshot to attach)'
                         }
                         rows={2}
                         maxLength={8000}
@@ -818,14 +818,22 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                             New conversation
                         </button>
                     </span>
-                    <span className="agent-keys">
-                        <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · <kbd>/</kbd> commands ·
-                        paste a screenshot
+                    {/* One span a hint, so a line breaks only between them; narrow panels drop
+                        them by width in globals.css (#113) */}
+                    <span className={running ? 'agent-keys running' : 'agent-keys'}>
+                        <span className="agent-key key-send">
+                            <kbd>Enter</kbd> send
+                        </span>
+                        <span className="agent-key key-newline">
+                            <kbd>Shift</kbd>+<kbd>Enter</kbd> new line
+                        </span>
+                        <span className="agent-key key-commands">
+                            <kbd>/</kbd> commands
+                        </span>
                         {running && (
-                            <>
-                                {' '}
-                                · <kbd>Esc</kbd> to stop
-                            </>
+                            <span className="agent-key key-stop">
+                                <kbd>Esc</kbd> stop
+                            </span>
                         )}
                     </span>
                 </div>
