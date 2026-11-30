@@ -1,221 +1,159 @@
 # agent-console
 
-The console for a team of AI coding agents: what they're working on across every repo's board,
-and how well they do it (evaluation, tracing and observability), with the data stored in
-[InvokeDB](https://invokedb.com), "the database for you and your AI agents". It's the companion
-to [agent-pipeline](https://github.com/stevehetzl/agent-pipeline), the reusable workflows the
-agents run in. Until 2026-11-29 it was called agent-evals.
+**The console for a team of AI coding agents:** what they're working on across every repo, and
+how well they do it. Live at **https://console.stevehetzel.com**.
 
-The agents it measures are real ones: the Claude agents that build InvokeDB itself, this repo
-and more. They pick issues off a project board, open pull requests, revise after a Claude
-review, repair failed CI and merge (see InvokeDB's `AGENTS.md`). agent-console collects those
-runs as traces, scores them with LLM judges and shows how they're doing over time.
+The agents are real. Claude agents running in GitHub Actions, through
+[agent-pipeline](https://github.com/stevehetzl/agent-pipeline), pick issues off a project
+board, open pull requests, get reviewed by another Claude, fix what the review finds, repair
+failed CI and merge. They build [InvokeDB](https://invokedb.com), this repo and more.
+agent-console collects every one of those runs and answers three questions:
 
-## What it does
+- **What's happening?** Every board in one view, what needs a person, and which agents are
+  working right now.
+- **How well are the agents doing?** Traces of every run, cost and success rates, time to
+  signal, defects that escaped, and LLM judges that score each pull request.
+- **What should they do next?** A chat with Claude that reads the repos and drafts issues for
+  the agents.
 
-- **Work:** every repo's Project board in one view (Todo, In Progress, Done), what needs the
-  owner, each item's pipeline stage and the agent runs going now.
-- **Agent tracing:** every agent run becomes a trace (`runs`) with its steps (`spans`): the
-  workflow, the model, turns, tokens, cost, duration, errors.
-- **Evaluation harness:** datasets of cases (`eval_cases`) run against an agent, with the results
-  (`eval_results`) scored by code checks and an **LLM as a judge** (rubrics in `judges`).
-- **Time to signal:** how long from a change until something says whether it worked (issue
-  labelled → PR opened → CI → review verdict → merge → deploy → E2E).
-- **Escaped defects:** how many merged agent PRs needed fixing afterwards, worked out from what
-  happened in the 7 days after the merge (a bug fix, repair or security PR touching the same
-  files, a revert, the issue reopened).
-- **Observability dashboard:** a Next.js app with pass rates, cost, latency and time to signal
-  over time, and failures grouped by step.
-- **Ask about it:** the tables live in InvokeDB, so Claude Code can query them through
-  InvokeDB's MCP server ("why did yesterday's runs fail?").
+Its data lives in InvokeDB, "the database for you and your AI agents", so the console is also
+a working showcase of the product it measures. (Called agent-evals until 2026-11-29.)
 
-## Status
+## Screenshots
 
-Early. See [`docs/PLAN.md`](docs/PLAN.md) and the issues.
+### Work: every board in one view
 
-## The app
+![Work: Running now, the board counts, Needs you and In Progress](docs/screenshots/work.webp)
 
-**Live: https://console.stevehetzel.com** (Vercel; the old https://agent-evals-app.vercel.app works too; `main` deploys to production, each PR
-gets a preview).
+The home page. **Running now** lists the agent runs going this minute (here, the review of
+#91). Below it, every repo's project board in one table: **Needs you** first (PRs held for the
+owner, each with its state, such as Ready to merge or Changes requested, and issues labelled
+for a person), then In Progress, Todo and Done. Each row shows its **pipeline stage**
+(Queued, Implementing, In review, Waiting on owner…), its labels and its PR. It's read from a
+copy of the boards kept in InvokeDB and refreshed every minute, so it loads fast.
+
+### Evals: how a project's agents are doing
+
+![A project's overview: agent runs, cost, success rate, median run, runs and cost per day, and a table by agent](docs/screenshots/evals.webp)
+
+One project's overview (InvokeDB here, over 30 days): **646 agent runs**, their cost, a 95%
+success rate and the median run time, then runs and cost per day by agent and a table by
+agent. Cost is what the same tokens would cost on the Claude API, not a bill: the agents run
+on a Claude subscription. The other tabs are **Runs** (every run, each opening as a trace
+waterfall of its steps), **Time to signal** (from issue to merged and deployed, gap by gap,
+plus escaped defects) and **Evals** (the LLM judges' scores and how often they agree with
+hand labels).
+
+### The Agent panel: planning work with Claude
+
+![The Agent panel: a floating chat, "What should get done?"](docs/screenshots/agent-panel.png)
+
+For the signed-in owner, the header's **Agent** button opens a chat with Claude Code running
+on the owner's Mac mini. Describe a change in any repo; Claude reads the code and the open
+issues, asks what it needs, and drafts issues for the agents. It only plans: it can read the
+repos but never edits code. It feels like the Claude Code CLI: conversations are kept and can
+be resumed, messages queue while Claude works, Esc stops a turn, ↑/↓ recall history, Claude's
+steps show as they run, and `/new`, `/resume` and `/clear` work in the box.
+
+## How it works
+
+```
+GitHub (boards, PRs, Actions logs) ──► collector (hourly) ──► InvokeDB tables ──► Next.js app (Vercel)
+        │                                                          ▲
+        └──────► board refresh (every minute, from the Mac mini) ──┘
+
+Agent panel (browser) ──► bridge on the Mac mini (Tailscale only) ──► claude -p, read-only tools
+```
+
+- **The collector** (`npm run collect`, hourly in Actions) turns every agent job into a trace
+  (`runs` and `spans`: workflow, model, turns, tokens, cost, duration, errors) and every
+  agent PR into a `work_items` row with its time-to-signal timestamps.
+- **The judges** (`npm run judge`, Claude Haiku 5.5 on the Claude API) score each finished
+  agent PR on three rubrics: did it stay in its issue's **scope**, does it meet each **"Done
+  when"** item, and how good is the **code** by the repo's own `AGENTS.md`. Hand labels
+  measure how often each judge agrees with a person.
+- **The boards copy** keeps Work fast: a visit refreshes a copy over 15 s old in the
+  background, and a small pinger on the Mac mini triggers a refresh every minute, so it's
+  current when nobody is looking.
+- **The bridge** (`bridge/`) runs Claude Code on the Mac mini for the Agent panel, reachable
+  only over the owner's Tailscale and with read-only tools.
+
+## What's built
+
+| | |
+| --- | --- |
+| **Work** | Every board, Needs you, pipeline stages, Running now, Done paged 10 at a time, and for the owner "+ agent" / "agent ×" on each open issue to queue it for the agents |
+| **Agent tracing** | Every run as a trace with a step waterfall |
+| **Observability** | Runs, cost, success and run time per project and per agent, over time |
+| **Time to signal** | Issue → PR → CI → review → merge → deploy → E2E, median and p90 per gap |
+| **Escaped defects** | Merged agent PRs that needed fixing within 7 days, with the evidence |
+| **LLM as a judge** | Three versioned rubrics, pass rates, failures with reasoning, agreement with hand labels |
+| **Agent panel** | Plans work with Claude, CLI-style, with saved conversations; files the drafted issues across repos in one click, optionally handed to the agents |
+| **Admin** | Whether the pinger, bridge, boards copy, collect and judges are alive |
+| **In the terminal** | `npm run status`: the Work view for a CLI session |
+
+**Coming:** a replay harness
+([#86](https://github.com/stevehetzl/agent-console/issues/86)) that re-runs a fixed set of past
+issues under a candidate model, prompt or pipeline change and compares the judges' scores,
+cost and time with the current setup, before the change ships.
+
+## Running it
 
 ```sh
 npm install
 npm run dev        # http://localhost:3000
+npm test           # unit tests (node:test)
 ```
 
-- **Work** (`/`, the home page, #30): every one of the owner's Project boards in one view, read-only:
-  one table like GitHub's table view, grouped (collapsibly) into **Needs you** (issues labelled
-  `needs-owner`, `agent-stuck` or `you`, and open PRs labelled `needs-owner` or `hold`, each
-  marked Ready to merge, In review, Changes requested or Checks failing, ready ones first), In Progress,
-  Todo (by board, in board order) and Done (the last 14 days, newest first, 10 a page),
-  with each item's project, pipeline stage, labels, PR and last update; filterable by board,
-  with each board's counts above it. A **Running now** strip above it lists the agent runs in
-  progress on every repo, read live from GitHub (#50, with `GITHUB_READ_TOKEN`). Changes are
-  made on GitHub.
-- **Evals** (`/evals`, #49): every GitHub repo measured, in one table (its runs, cost, success
-  and last run over 30 days, sortable by any column). A "Project" menu at the top of every
-  Evals page switches to another project on the same tab, or back to All.
-- **A project's overview** (`/evals/<project>`): its description, agent runs, cost, success rate and median run time for 7, 30 or 90
-  days or all time; runs and cost per day; a table by agent.
-- **Runs:** every agent job of the project, newest first, filtered by agent, outcome or PR.
-- **A run:** its cost, turns, model and links, and its trace: the job's steps as a waterfall,
-  with Claude's step marked.
-- **Time to signal:** each agent PR from its issue's `agent` label to E2E passing after its
-  deploy, in gaps (agent builds, CI, review, to merge, deploy, E2E): the median and p90 of each
-  per day (per week past four weeks), which gap grew since the day or week before, and the
-  slowest items. Below them, **escaped defects**: the escape rate (escaped / decided merged
-  items) per day or week of the merge, and each escape with what fixed it (linked), its kind
-  and the files they share.
-- **Evals:** three LLM judges (Claude Haiku 5.5) score every finished agent PR: did it stay in
-  its issue's **scope**, does it meet each **"Done when"** item (with a quote from the diff), and
-  how good is the **code** by the repo's own `AGENTS.md`. Each judge's pass rate, its pass rate
-  by week, the failed judgments with the judge's reasoning, and how often each judge agrees with
-  hand labels, which keep the judges honest.
-- **Agent** (the header's button, for the signed-in owner): a floating chat with Claude Code on
-  the owner's Mac mini (`bridge/README.md`) that reads the repos and drafts issues. Every
-  conversation is kept by the bridge, next to the Claude session it resumes: **Conversations**
-  lists them (newest first) and opens and continues any of them, and a reload brings back the
-  open one. A message sent while Claude works waits as pending and goes as the next turn; the
-  message box grows with the text up to about 10 lines (#80). It feels like the Claude Code
-  CLI (#84): Esc stops a turn, ↑ / ↓ in an empty box recall earlier messages, Claude's steps
-  (`Read …`, `Grep …`) show between its text as they run, replies render as Markdown (never as
-  HTML), and `/new`, `/resume` and `/clear` work in the box (typing `/` lists them).
-- **Admin** (`/admin`, in the signed-in owner's account menu, #79): whether each part that keeps
-  the console running is alive, read-only: the Mac mini's pinger (its last call, OK within 2
-  min), the boards copy (when GitHub was last read, its rows, the last error), the bridge
-  (asked for `/health` from the browser, like the Agent panel), the hourly collect (its last
-  run and result, a skipped Collect step called out) and the judges (when they last judged,
-  and this month's spend against the $5 cap).
-
-- **About** (`/about`, linked from the header): what agent-console is, where the data
-  comes from, how a project is added, and a glossary of every term. Each project page opens
-  with one line on what it answers, and terms with a dotted underline show their definition on
-  hover, focus or tap. The definitions live in one place, `lib/glossary.ts`.
-
-It reads InvokeDB on the server only (the key is never sent to the browser).
-
-### Signing in (#38)
-
-The app is public and read-only. The owner can **Sign in** with GitHub (in the header) so the
-app may later act for them; nothing writes yet. Only the login in `OWNER_LOGIN` gets a session;
-anyone else is sent back to Work with a short notice and keeps the read-only view. The session
-is a cookie holding the login and the GitHub token, encrypted (AES-GCM, key from
-`AUTH_SECRET`), httpOnly, Secure, SameSite=Lax, for 7 days. The token stays on the server.
-
-| Env var                | What                                                          |
-| ---------------------- | ------------------------------------------------------------- |
-| `GITHUB_CLIENT_ID`     | the GitHub OAuth App's client ID                              |
-| `GITHUB_CLIENT_SECRET` | its client secret                                             |
-| `AUTH_SECRET`          | at least 32 characters, e.g. `openssl rand -base64 32`        |
-| `OWNER_LOGIN`          | the one GitHub login that may sign in (default `stevehetzl`)  |
-
-Without the first three, there's no Sign in link and the app works as before. One-time setup:
-
-1. GitHub → Settings → Developer settings → **OAuth Apps** → New: homepage
-   `https://console.stevehetzel.com`, callback URL
-   `https://console.stevehetzel.com/auth/callback`. Generate a client secret. Sign in on
-   that host: the `redirect_uri` is built from the request's host, and GitHub refuses one
-   from the old `agent-evals-app.vercel.app`.
-2. In the Vercel project `agent-console` (Settings → Environment Variables, Production): the four
-   vars above, then redeploy. Previews have other hosts, which the OAuth App's callback won't
-   accept, so leave them out of Preview.
-3. Locally: a second OAuth App with callback `http://localhost:3000/auth/callback` and its
-   vars in `.env.local`.
-
-## Setup
-
-Put `INVOKEDB_API_KEY` (a read-write key for all tables) in `.env.local`, then make the tables:
+Put `INVOKEDB_BASE` and `INVOKEDB_API_KEY` (read-write, all tables) in `.env.local`, then make
+the tables (`lib/schema.mjs` is the schema; the script only ever adds):
 
 ```sh
-node scripts/setup-tables.mjs --dry-run   # what it would make
-node scripts/setup-tables.mjs             # make missing tables and columns (never drops)
+node scripts/setup-tables.mjs --dry-run && node scripts/setup-tables.mjs
 ```
 
-The schema is `lib/schema.mjs`; the app imports it too.
-
-## Collecting
+### Day to day
 
 ```sh
-node scripts/projects.mjs list
-node scripts/projects.mjs add my-app --repo me/my-app --workflows claude,review \
-    [--agent-pr-label agent-pr] [--ci ci] [--deploy cd] [--e2e e2e] [--dry-run]
-npm run collect -- --dry-run --limit 10   # read GitHub, build rows, write nothing
-npm run collect [-- --project my-app]     # a project's first run backfills it; later runs add only new data
-npm test                                  # unit tests (node:test, no dependencies)
+node scripts/projects.mjs add my-app --repo me/my-app --workflows claude,review   # measure a repo
+npm run collect [-- --project my-app]          # read new runs and PRs into InvokeDB
+npm run judge [-- --limit 20]                  # judge finished agent PRs (needs ANTHROPIC_API_KEY)
+npm run judge -- --sample-labels 15            # add PRs for hand labels (fill `passed` in InvokeDB)
+npm run status [-- --board 2 | --all | --json] # Needs you, In Progress, the next Todo items
 ```
 
-For each active project, the collector reads its repo with `GITHUB_TOKEN` or your `gh` login:
-every job of its agent workflows whose `claude-code-action` step ran becomes a `runs` row with
-its `spans` (the job, its steps, the Claude step as `llm`), and, when the project has an agent
-PR label, every PR with that label a `work_items` row with its time-to-signal timestamps and,
-7 days after its merge, whether it escaped.
-
-The collector doesn't read the Project boards. The Work page shows a copy of them in
-InvokeDB (#77: `board_items`, and `board_sync` for when it was read), which the app refreshes
-itself: every open board of the projects' owners in board order plus their open PRs labelled
-`needs-owner` or `hold`, read from GitHub and written only where something changed. A visit
-refreshes a copy older than 15 s in the background (and one older than 2 minutes first), and
-the Mac mini's pinger calls `POST /api/boards/refresh` every minute so it's current when
-nobody is looking:
+`.github/workflows/collect.yml` collects and judges every hour; the Mac mini also starts it
+each hour, since GitHub's schedule skips runs. The board pinger runs on the Mac mini too:
 
 ```sh
-# in .env.local: BOARDS_REFRESH_SECRET=<the same value as in Vercel>
+# .env.local: BOARDS_REFRESH_SECRET=<the same value as in Vercel>
 pm2 start scripts/boards-pinger.mjs --name console-pinger && pm2 save
 ```
 
-Refreshing needs, in Vercel's env vars, `GITHUB_READ_TOKEN` (a classic token with `repo` and
-`read:project`), `INVOKEDB_BOARDS_KEY` (an InvokeDB key, read-write on `board_items` and
-`board_sync` only) and `BOARDS_REFRESH_SECRET` (32+ random characters, for the pinger).
-Without them Work shows the copy it has.
+### Configuration (Vercel)
 
-**In the terminal** (#83), the same view from the copy, no browser and no GitHub calls (reads
-`INVOKEDB_API_KEY` from `.env.local`): when the copy was read (with a warning past 10 minutes:
-the pinger may be down), Needs you, In Progress and each board's next Todo items (`(queued)`
-when labelled `agent`), each as `repo#number title [labels]`.
+| Env var | What |
+| --- | --- |
+| `INVOKEDB_API_KEY`, `INVOKEDB_BASE` | A **read-only** InvokeDB key: the app only reads |
+| `INVOKEDB_BOARDS_KEY` | Read-write on the boards copy's tables only (`board_items`, `board_sync`) |
+| `GITHUB_READ_TOKEN` | A classic token with `repo` and `read:project`, to refresh the copy |
+| `BOARDS_REFRESH_SECRET` | 32+ random characters, the pinger's bearer secret |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `AUTH_SECRET`, `OWNER_LOGIN` | Sign in with GitHub, owner only (below) |
+| `NEXT_PUBLIC_BRIDGE_URL` | The bridge's Tailscale address, for the Agent panel |
 
-```sh
-npm run status                  # Needs you, In Progress, the next 5 Todo per board
-npm run status -- --board 2     # one board
-npm run status -- --all         # every Todo item
-npm run status -- --json        # the same, as JSON
-```
+Keys and tokens stay on the server; nothing secret is `NEXT_PUBLIC_*`.
 
-**Every hour**, `.github/workflows/collect.yml` runs the same collector in GitHub Actions (also
-by hand: Actions → Collect → Run workflow, optionally for one project). It needs the repo
-secrets `INVOKEDB_API_KEY` (read-write, all tables) and `INVOKEDB_BASE`; without them it
-notes that and stops.
+**Signing in:** the app is public and read-only. Only `OWNER_LOGIN` can sign in (GitHub OAuth;
+an encrypted, httpOnly session cookie for 7 days), which turns on the Agent panel, the `agent`
+toggle on Work (it labels issues with the owner's token) and Admin.
+Set up a GitHub OAuth App with the callback `https://console.stevehetzel.com/auth/callback`
+(and a second one with `http://localhost:3000/auth/callback` for local use), and put the four
+sign-in vars in Vercel's Production environment.
 
-## Judging
+## More
 
-```sh
-npm run judge -- --dry-run --limit 5      # build the prompts, print their sizes, call nothing
-npm run judge [-- --project my-app] [-- --pr 424] [-- --limit 20]
-npm run judge -- --sample-labels 15       # add 15 PRs to the labels table for hand labels
-```
-
-Needs `ANTHROPIC_API_KEY` in `.env.local` (and as a repo secret for the hourly run, which
-judges up to 20 new PRs after collecting). Each judge reads the PR's issue, the repo owner's
-comments on it, the PR's description and diff (and, for code quality, the repo's `AGENTS.md`
-at the PR's base) and answers in a fixed JSON shape. A PR is judged once per judge version:
-change a rubric in `lib/judges.mjs`, bump its `version`, and the next run judges every PR again
-at that version. To check the judges, fill in `passed` (1 or 0) on the `labels` rows in
-InvokeDB; the Evals page shows each judge's agreement with you.
-
-### Escaped defects: the rules and their limits
-
-A merged agent PR **escaped** if, within 7 days of its merge (rules in `lib/escapes.mjs`):
-
-- a follow-up PR merged that changes at least one of the same files (lockfiles, `docs/` and
-  `*.md` don't count) and closes an issue labelled `bug` (`fix`), is a repair PR (a
-  `claude/fix-*` branch, or a PR a `repair` agent run opened; a repair of a PR's own CI
-  before its merge doesn't count: `repair`), or is a
-  `security/codeql-*` PR (`security`);
-- a PR titled `Revert "…"` naming it merged (`revert`);
-- its issue was reopened (`reopened`).
-
-Dependabot and `deps/*` PRs never count, and neither do follow-ups to a PR that changed only
-docs. `escaped` stays empty until the 7 days have passed, then it's 1 (with the earliest
-escape's PR, kind and shared files) or 0, and doesn't change. Limits: the file overlap is a
-heuristic (an unrelated bug in a busy file counts; a fix made in another file doesn't), and the
-rules only see what the repo records: a defect nobody labelled `bug`, reverted or reopened an
-issue for is missed. The page shows the evidence so a person can judge each escape.
+- [`AGENTS.md`](AGENTS.md): how everything works in detail (the rules for stages, escapes,
+  judges, the boards copy, the bridge), for people and agents changing this repo.
+- [`docs/PLAN.md`](docs/PLAN.md): the design. [`bridge/README.md`](bridge/README.md): the
+  bridge and its security.
+- [About](https://console.stevehetzel.com/about): the glossary of every term the app uses.
