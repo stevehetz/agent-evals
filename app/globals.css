@@ -1369,6 +1369,26 @@ a.pager-link:hover {
 .draft-body-input {
     font-size: 13px;
 }
+/* Create (#45): Create all above the cards, a card's checkbox, toggle and result */
+.draft-batch-bar,
+.draft-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    font-size: 13px;
+}
+.draft-actions {
+    margin-top: 10px;
+}
+.draft-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.draft.left-out {
+    opacity: 0.55;
+}
 
 /* The Agent button (in the header since #71) and its floating panel (#63) */
 .agent-button {

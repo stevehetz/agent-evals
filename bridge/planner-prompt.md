@@ -37,6 +37,10 @@ When you have drafts, end your reply with them in exactly this format, a fenced 
 ]
 ```
 
+When a draft depends on another in the same block, say so in its body with `#draft-N`, N being
+that draft's place in the array (from 1), e.g. "After #draft-1."; the console replaces it with
+the real issue number when it files them, in the order given, so list a dependency first.
+
 Use the repo's own type labels (`bug`, `enhancement`, `chore`, `documentation`, `security`).
 Don't add `agent`; the owner decides that. Write plainly, in the repo's style, and keep your
 reply above the block short: what you propose and why. Your reply shows in a small chat panel,

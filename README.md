@@ -88,12 +88,11 @@ Agent panel (browser) ──► bridge on the Mac mini (Tailscale only) ──�
 | **Time to signal** | Issue → PR → CI → review → merge → deploy → E2E, median and p90 per gap |
 | **Escaped defects** | Merged agent PRs that needed fixing within 7 days, with the evidence |
 | **LLM as a judge** | Three versioned rubrics, pass rates, failures with reasoning, agreement with hand labels |
-| **Agent panel** | Plans work with Claude, CLI-style, with saved conversations |
+| **Agent panel** | Plans work with Claude, CLI-style, with saved conversations; files the drafted issues across repos in one click, optionally handed to the agents |
 | **Admin** | Whether the pinger, bridge, boards copy, collect and judges are alive |
 | **In the terminal** | `npm run status`: the Work view for a CLI session |
 
-**Coming:** filing the panel's drafts to GitHub in one click, handing them to the agents
-([#85](https://github.com/stevehetzl/agent-console/pull/85)); a replay harness
+**Coming:** a replay harness
 ([#86](https://github.com/stevehetzl/agent-console/issues/86)) that re-runs a fixed set of past
 issues under a candidate model, prompt or pipeline change and compares the judges' scores,
 cost and time with the current setup, before the change ships.

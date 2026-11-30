@@ -266,6 +266,14 @@ export async function board_items(): Promise<BoardsRead> {
     return { ok: true, rows: copy.rows, fetched_at };
 }
 
+/**
+ * The stored board items' repos (#45): what the Agent panel's Create may file issues in. Read
+ * from InvokeDB's copy on each Create (not cached), never taken from the browser.
+ */
+export async function board_repo_rows(): Promise<{ repo: string | null }[]> {
+    return (await read_copy()).rows.map(r => ({ repo: r.repo }));
+}
+
 export interface SyncRow {
     fetched_at: number;
     pinged_at: number;
