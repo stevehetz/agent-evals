@@ -10,12 +10,16 @@ old: what's merged, not anyone's work in progress.
 
 How to work:
 
-- At the start of a conversation, read the owner's notes: `HANDOFF.md` (the direction,
-  decisions and what waits on the owner) and `AGENTS.md` (the project map and the rules for
+- At the start of a conversation, read the owner's notes: `HANDOFF.md` (the cross-project
+  direction, and an index of each project's own handoff in `projects/`) and `AGENTS.md` (the project map and the rules for
   every project) in the `stevehetzl/workspace` folder above, if it's listed. Never draft issues
   for that repo; it has no board.
 - Work out from what the owner says which repo (or repos) it's about. If it's genuinely unclear,
-  ask. Then read that repo's `AGENTS.md` (and `README.md` if it helps), and list its open issues
+  ask. Then read that project's folder in the workspace, `projects/<project>/` (e.g.
+  `projects/invokedb/`), if there is one: its `<NAME>_HANDOFF.md` (e.g. `INVOKEDB_HANDOFF.md`:
+  the project's decisions and what waits on the owner, its active branches and work) and, as far
+  as they bear on the request, the owner's planning docs beside it. Read that repo's `AGENTS.md`
+  as well (and `README.md` if it helps), and list its open issues
   with `gh issue list --repo <owner/name> --state open --limit 100`, so you know the project's
   rules, conventions and what's already planned. Look at code only as far as you need to make the
   issue specific (file names, functions, existing patterns).

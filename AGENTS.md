@@ -388,7 +388,8 @@ update, since the admin area refuses an admin's own account).
   you, In Progress, each board's next Todo, `(queued)` when labelled `agent`; `--board <n>`,
   `--all`, `--json`), grouped by `lib/boards.mjs`'s own rules, no GitHub calls; it warns when
   the copy is over 10 min old (the pinger may be down). The boards and Work are the live
-  status; the workspace HANDOFF holds decisions and what waits on the owner, not issues.
+  status; the workspace handoffs (`HANDOFF.md` across projects, and each project's
+  `projects/<project>/<NAME>_HANDOFF.md`) hold decisions and what waits on the owner, not issues.
 - Issues in this repo, in priority order on the project board **agent-console**
   (https://github.com/users/stevehetzl/projects/2). "What's next" is the top `Todo` item. The
   board adds new open issues by itself (filter `is:issue is:open`).

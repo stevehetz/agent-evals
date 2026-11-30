@@ -22,8 +22,9 @@ browser (on the tailnet) ──HTTPS──▶ tailscale serve :8443 ──▶ 12
   `origin/HEAD` and cleaned, skipped while a turn runs. So Claude sees what's merged on GitHub,
   at most about a minute old, whatever branch `~/dev` is on. Nobody works in these folders, so
   the reset loses nothing; a `BRIDGE_REPOS` path outside that folder is never synced.
-  `stevehetzl/workspace` (`AGENTS.md`, `HANDOFF.md`) is read at the start of a conversation
-  and never drafted into (`NOTES_REPOS`). `/health` gives each copy's `synced_at` and `error`.
+  `stevehetzl/workspace` (`AGENTS.md`, `HANDOFF.md`) is read at the start of a conversation,
+  and its `projects/<project>/` (that project's `<NAME>_HANDOFF.md` and planning docs) once
+  Claude knows which repo it's about; it's never drafted into (`NOTES_REPOS`). `/health` gives each copy's `synced_at` and `error`.
 - **Claude can only read.** Each turn runs `claude -p` in an empty folder (`BRIDGE_WORKDIR`,
   default `~/.console-bridge/workspace`, the same every turn so `--resume` finds the session)
   with the tools Read, Grep, Glob and Bash, `--permission-mode dontAsk` (anything not allowed
