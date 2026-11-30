@@ -789,6 +789,26 @@ td.strong {
 tr.total-row td {
     font-weight: 600;
 }
+
+/* Replay comparison (#107): a case that got worse, and the passes it lost */
+.replay-cases td {
+    vertical-align: top;
+}
+.replay-cases tr.worse td {
+    background: color-mix(in srgb, var(--critical) 8%, var(--surface));
+}
+.replay-cases tr.worse td:first-child {
+    box-shadow: inset 3px 0 0 var(--critical);
+}
+.replay-marks {
+    list-style: none;
+    margin: 4px 0;
+    padding: 0;
+}
+.replay-marks li.lost {
+    font-weight: 600;
+    color: var(--critical-text);
+}
 .flag {
     margin-left: 8px;
     font-size: 12px;

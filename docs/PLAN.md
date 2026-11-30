@@ -80,7 +80,9 @@ stricter or looser. Rules in `lib/judges.mjs`; the page is `/evals/<project>/eva
 - Evals pages, under `/evals`: All (every project in one sortable table) and, per project
   (`/evals/<project>`), its overview (runs, cost, pass rate), runs list and a run's trace
   (waterfall of spans), time to signal, and evals (scores by judge over time, worst cases). A
-  Project menu on each switches project and keeps the tab.
+  Project menu on each switches project and keeps the tab. `/evals/replay` (#107) compares two
+  replay labels (#86): per judge pass rate, checks, median cost, duration and turns, and per
+  case both outcomes with what got worse.
 - Readable without the jargon (#27): each project page opens with one line on what it answers,
   terms carry a tooltip with their definition, and `/about` (How to read this) explains the
   data and renders the glossary. Every definition lives in `lib/glossary.ts`.
