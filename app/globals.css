@@ -149,8 +149,12 @@ main {
     color: var(--ink-2);
     font-size: 13px;
 }
+/* A flex box, not a block (#110): the login button doesn't sit on a text line, so the wrapper
+   is exactly the button's height and nothing below it shifts the group off the bar's middle */
 .account-menu {
     position: relative;
+    display: flex;
+    align-items: center;
 }
 .account-login {
     display: inline-flex;
