@@ -4,7 +4,7 @@
 // owner's Mac mini straight from the browser (bridge/README.md): GET /health to see whether
 // it's reachable, POST /plan for each turn, streamed as server-sent events. There's no repo to
 // pick: Claude works out which of the bridge's repos the owner means, and each draft names
-// its own. Draft issues come back as cards; filing them is #45.
+// its own. Draft issues come back as cards, filed from there (#45, components/draft-batch.tsx).
 //
 // Conversations (#80) are kept by the bridge, beside the Claude sessions they resume (GET
 // /conversations, GET /conversations/<id>); this browser only remembers which one is open, so a
@@ -33,15 +33,9 @@ import {
     turn_parts,
     unqueue
 } from '@/lib/agent-chat.mjs';
+import { DraftBatch, type Draft } from '@/components/draft-batch';
 import { sse_parser, visible_text } from '@/lib/plan-stream.mjs';
 import { Markdown } from './markdown';
-
-interface Draft {
-    repo: string | null;
-    title: string;
-    labels: string[];
-    body: string;
-}
 
 interface Part {
     kind: 'text' | 'step';
@@ -551,13 +545,7 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                                 </div>
                             )}
                             {t.error && <p className="plan-error">{t.error}</p>}
-                            {t.drafts.length > 0 && (
-                                <div className="plan-drafts">
-                                    {t.drafts.map((d, j) => (
-                                        <DraftCard key={j} draft={d} />
-                                    ))}
-                                </div>
-                            )}
+                            {t.drafts.length > 0 && <DraftBatch drafts={t.drafts} />}
                         </li>
                     );
                 })}
@@ -677,49 +665,5 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                 </div>
             </form>
         </div>
-    );
-}
-
-/** One draft issue, editable in place. Creating it on GitHub comes with #45. */
-function DraftCard({ draft }: { draft: Draft }) {
-    const [editing, setEditing] = useState(false);
-    const [title, setTitle] = useState(draft.title);
-    const [body, setBody] = useState(draft.body);
-    return (
-        <article className="card draft">
-            <div className="draft-head">
-                <span className="muted num">{draft.repo || 'repo not given'}</span>
-                {draft.labels.map(l => (
-                    <span key={l} className="label">
-                        {l}
-                    </span>
-                ))}
-                <button type="button" className="link-button" onClick={() => setEditing(!editing)}>
-                    {editing ? 'Done' : 'Edit'}
-                </button>
-            </div>
-            {editing ? (
-                <>
-                    <input
-                        className="draft-title-input"
-                        value={title}
-                        onChange={e => setTitle(e.target.value)}
-                        aria-label="Title"
-                    />
-                    <textarea
-                        className="draft-body-input"
-                        value={body}
-                        onChange={e => setBody(e.target.value)}
-                        rows={10}
-                        aria-label="Body"
-                    />
-                </>
-            ) : (
-                <>
-                    <h3 className="draft-title">{title}</h3>
-                    <pre className="draft-body">{body}</pre>
-                </>
-            )}
-        </article>
     );
 }

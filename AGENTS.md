@@ -148,8 +148,21 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `{ login, token } | null` re-checks the login. Env vars (Vercel, Production only):
   `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `AUTH_SECRET` (32+ characters), `OWNER_LOGIN`;
   without the first three there's no Sign in link and the app is read-only as before. The
-  token never reaches a client component or a log. The one write is the `agent` toggle (#39, above); a write must call
-  `session()` itself, never trust the header. The owner's OAuth App has the callback
+  token never reaches a client component or a log. A write must call `session()` itself,
+  never trust the header; there are two: the `agent` toggle (#39, above) and Create (below).
+- **Create** (#45, `lib/issue-create.mjs` pure and tested, the Server Action
+  `lib/issue-actions.ts`, the cards `components/draft-batch.tsx`): each draft card in the Agent
+  panel has Create, a "Hand to agents" toggle (adds `agent`) and, with several drafts, a
+  checkbox to leave it out; above them Create all and Create all + hand to agents file the
+  checked ones in the order shown, each in its own repo. The action checks `session()` and
+  takes the repo only if a stored `board_items` row has it (`check_draft`), then posts the
+  issue with the owner's token, never retried, after looking for an open issue of the same
+  title the owner opened that day (returned instead, so a lost answer doesn't file it twice, after adding any asked-for
+  label it lacks, `agent` included).
+  Results show per card; a failure doesn't stop the rest and a retry skips those created. A
+  body's `#draft-N` (the planner prompt asks for it) becomes `owner/name#number` once draft N
+  is created; a draft linking to one not created yet waits. GitHub's auto-add puts the issue
+  on its board. The owner's OAuth App has the callback
   `https://console.stevehetzel.com/auth/callback` (README, "Signing in"), so sign in there;
   from the old `agent-evals-app.vercel.app` host GitHub refuses the `redirect_uri`.
 - **Admin** (#79, `app/admin/page.tsx`, its rules `lib/admin-health.mjs`, pure and tested):
@@ -196,9 +209,9 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
   `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs`,
-  `agent-chat.mjs`, `markdown.mjs`, `admin-health.mjs`, `status.mjs`, `label-toggle.mjs` and
-  `auth.mjs` are pure (as are `live-copy.mjs`'s `live_rows`, `live_from_rows` and
-  `diff_live`) (a
+  `agent-chat.mjs`, `markdown.mjs`, `admin-health.mjs`, `status.mjs`, `label-toggle.mjs`,
+  `issue-create.mjs` (but its `file_issue`, given a `fetch`) and `auth.mjs` are pure (as are
+  `live-copy.mjs`'s `live_rows`, `live_from_rows` and `diff_live`) (a
   job and its log → `runs`/`spans`; a PR → a `work_items` row; runs → the overview and a
   trace's waterfall; work items → their gaps, median/p90 per day or week, the gap that grew
   and the slowest items; a merged PR and what followed it → its escape, and work items → the

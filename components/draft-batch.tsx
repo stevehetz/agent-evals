@@ -1,0 +1,229 @@
+'use client';
+
+// One reply's draft issues (#44, #45): editable cards, each with a checkbox (leave it out) and
+// its own "hand to agents" toggle, Create on each and, above them, Create all and Create all +
+// hand to agents. Drafts are filed one at a time in the order shown, each in its own repo, by
+// the Server Action (lib/issue-actions.ts), which checks the session and the repo itself. A
+// failure shows on its card and doesn't stop the rest; a retry skips the ones created. A body's
+// `#draft-N` (the Nth draft here) becomes the real `owner/name#number` once that one exists.
+import { useState } from 'react';
+import { create_issue, type CreateResult } from '@/lib/issue-actions';
+import { fill_refs, to_create } from '@/lib/issue-create.mjs';
+
+export interface Draft {
+    repo: string | null;
+    title: string;
+    labels: string[];
+    body: string;
+}
+
+interface Created {
+    repo: string;
+    number: number;
+    url: string;
+    existing: boolean;
+}
+
+interface Card {
+    title: string;
+    body: string;
+    include: boolean;
+    agent: boolean;
+    created: Created | null;
+    error: string | null;
+}
+
+export function DraftBatch({ drafts }: { drafts: Draft[] }) {
+    const [cards, setCards] = useState<Card[]>(() =>
+        drafts.map(d => ({ title: d.title, body: d.body, include: true, agent: false, created: null, error: null }))
+    );
+    const [busy, setBusy] = useState<number | null>(null);
+
+    const set = (i: number, patch: Partial<Card>) =>
+        setCards(all => all.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+
+    // Files the cards at `which`, in order, with the latest state (`list`) so a later draft's
+    // links see the numbers of those created just before it
+    async function run(which: number[], all_agent: boolean) {
+        if (busy !== null) return;
+        const list = cards.map(c => ({ ...c }));
+        for (const i of which) {
+            const c = list[i];
+            setBusy(i);
+            const { body, missing } = fill_refs(
+                c.body,
+                list.map(x => x.created)
+            );
+            let result: CreateResult;
+            if (missing.length) {
+                const names = missing.map(n => `draft ${n}`).join(', ');
+                result = { ok: false, error: `It links to ${names}, which isn’t created yet: create that first.` };
+            } else {
+                try {
+                    result = await create_issue({
+                        repo: drafts[i].repo,
+                        title: c.title,
+                        body,
+                        labels: drafts[i].labels,
+                        agent: all_agent || c.agent
+                    });
+                } catch {
+                    result = { ok: false, error: 'Couldn’t reach the console. Try again.' };
+                }
+            }
+            const patch: Partial<Card> = result.ok
+                ? {
+                      created: { repo: result.repo, number: result.number, url: result.url, existing: result.existing },
+                      body,
+                      error: null
+                  }
+                : { error: result.error };
+            Object.assign(c, patch);
+            set(i, patch);
+        }
+        setBusy(null);
+    }
+
+    const pending = to_create(cards);
+    const done = cards.filter(c => c.created).length;
+
+    return (
+        <div className="plan-drafts">
+            {drafts.length > 1 && (
+                <div className="draft-batch-bar">
+                    <button
+                        type="button"
+                        onClick={() => run(pending, false)}
+                        disabled={busy !== null || !pending.length}
+                    >
+                        Create all
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => run(pending, true)}
+                        disabled={busy !== null || !pending.length}
+                    >
+                        Create all + hand to agents
+                    </button>
+                    <span className="muted">
+                        {done ? `${done} of ${drafts.length} created` : `${pending.length} of ${drafts.length} checked`}
+                    </span>
+                </div>
+            )}
+            {drafts.map((d, i) => (
+                <DraftCard
+                    key={i}
+                    n={i + 1}
+                    draft={d}
+                    card={cards[i]}
+                    busy={busy === i}
+                    locked={busy !== null}
+                    multi={drafts.length > 1}
+                    onChange={patch => set(i, patch)}
+                    onCreate={() => run([i], false)}
+                />
+            ))}
+        </div>
+    );
+}
+
+function DraftCard({
+    n,
+    draft,
+    card,
+    busy,
+    locked,
+    multi,
+    onChange,
+    onCreate
+}: {
+    n: number;
+    draft: Draft;
+    card: Card;
+    busy: boolean;
+    locked: boolean;
+    multi: boolean;
+    onChange: (patch: Partial<Card>) => void;
+    onCreate: () => void;
+}) {
+    const [editing, setEditing] = useState(false);
+    const created = card.created;
+    return (
+        <article className={`card draft${multi && !card.include && !created ? ' left-out' : ''}`}>
+            <div className="draft-head">
+                {multi && !created && (
+                    <label className="draft-check">
+                        <input
+                            type="checkbox"
+                            checked={card.include}
+                            disabled={locked}
+                            onChange={e => onChange({ include: e.target.checked })}
+                        />
+                        <span className="muted">#draft-{n}</span>
+                    </label>
+                )}
+                <span className="muted num">{draft.repo || 'repo not given'}</span>
+                {draft.labels.map(l => (
+                    <span key={l} className="label">
+                        {l}
+                    </span>
+                ))}
+                {!created && (
+                    <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => setEditing(!editing)}
+                        disabled={locked}
+                    >
+                        {editing ? 'Done' : 'Edit'}
+                    </button>
+                )}
+            </div>
+            {editing && !created ? (
+                <>
+                    <input
+                        className="draft-title-input"
+                        value={card.title}
+                        onChange={e => onChange({ title: e.target.value })}
+                        aria-label="Title"
+                    />
+                    <textarea
+                        className="draft-body-input"
+                        value={card.body}
+                        onChange={e => onChange({ body: e.target.value })}
+                        rows={10}
+                        aria-label="Body"
+                    />
+                </>
+            ) : (
+                <>
+                    <h3 className="draft-title">{card.title}</h3>
+                    <pre className="draft-body">{card.body}</pre>
+                </>
+            )}
+            <div className="draft-actions">
+                {created ? (
+                    <a href={created.url} target="_blank" rel="noreferrer">
+                        {created.existing ? 'Already filed' : 'Created'}: {created.repo}#{created.number}
+                    </a>
+                ) : (
+                    <>
+                        <label className="draft-check">
+                            <input
+                                type="checkbox"
+                                checked={card.agent}
+                                disabled={locked}
+                                onChange={e => onChange({ agent: e.target.checked })}
+                            />
+                            Hand to agents
+                        </label>
+                        <button type="button" onClick={onCreate} disabled={locked || !draft.repo}>
+                            {busy ? 'Creating…' : 'Create'}
+                        </button>
+                    </>
+                )}
+            </div>
+            {card.error && !created && <p className="plan-error">{card.error}</p>}
+        </article>
+    );
+}
