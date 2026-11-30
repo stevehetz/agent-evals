@@ -72,9 +72,10 @@ Agent panel (browser) ──► bridge on the Mac mini (Tailscale only) ──�
   agent PR on three rubrics: did it stay in its issue's **scope**, does it meet each **"Done
   when"** item, and how good is the **code** by the repo's own `AGENTS.md`. Hand labels
   measure how often each judge agrees with a person.
-- **The boards copy** keeps Work fast: a visit refreshes a copy over 15 s old in the
-  background, and a small pinger on the Mac mini triggers a refresh every minute, so it's
-  current when nobody is looking.
+- **The boards copy** keeps Work fast: the boards, the agent runs going now and the open PRs
+  (`board_items`, `live_pipeline`) are copied into InvokeDB, so a Work load makes no GitHub
+  call. A visit refreshes a copy over 15 s old in the background, and a small pinger on the
+  Mac mini triggers a refresh every minute, so it's current when nobody is looking.
 - **The bridge** (`bridge/`) runs Claude Code on the Mac mini for the Agent panel, reachable
   only over the owner's Tailscale and with read-only tools.
 
@@ -135,7 +136,7 @@ pm2 start scripts/boards-pinger.mjs --name console-pinger && pm2 save
 | Env var | What |
 | --- | --- |
 | `INVOKEDB_API_KEY`, `INVOKEDB_BASE` | A **read-only** InvokeDB key: the app only reads |
-| `INVOKEDB_BOARDS_KEY` | Read-write on the boards copy's tables only (`board_items`, `board_sync`) |
+| `INVOKEDB_BOARDS_KEY` | Read-write on the boards copy's tables only (`board_items`, `board_sync`, `live_pipeline`) |
 | `GITHUB_READ_TOKEN` | A classic token with `repo` and `read:project`, to refresh the copy |
 | `BOARDS_REFRESH_SECRET` | 32+ random characters, the pinger's bearer secret |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `AUTH_SECRET`, `OWNER_LOGIN` | Sign in with GitHub, owner only (below) |

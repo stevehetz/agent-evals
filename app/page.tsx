@@ -19,11 +19,16 @@ import {
 import { AgentToggle } from '@/components/agent-toggle';
 import { LiveRefresh } from '@/components/live-refresh';
 import { boards_error_kind } from '@/lib/boards-fetch.mjs';
-import { board_items, projects, type BoardItem, type BoardsRead } from '@/lib/data';
+import {
+    board_items,
+    type BoardItem,
+    type BoardsRead,
+    type LivePipeline,
+    type LiveRun
+} from '@/lib/data';
 import { parse_db_date } from '@/lib/dates.mjs';
 import { AGENT_LABEL, can_toggle, has_agent_label } from '@/lib/label-toggle.mjs';
 import { session } from '@/lib/session';
-import { live_pipeline, type LivePipeline, type LiveRun } from '@/lib/github-live';
 import {
     elapsed,
     pipeline_stage,
@@ -154,7 +159,8 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
     const view = board === null ? all : work_view(rows, { now, board });
     const groups = work_groups(view, { done_page: one(query.done) }) as Group[];
     const summaries = board_summaries(all);
-    const live = await read_live(rows);
+    // The live runs and open PRs come from the same copy (#81): no GitHub call on a load
+    const live = read.live;
     // (#39) The signed-in owner can toggle `agent` on open issues; nobody else sees a toggle
     const can_write = (await session()) !== null;
     const stage_of = stages(rows, live);
@@ -248,22 +254,6 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
             ))}
         </>
     );
-}
-
-/** The live runs and PRs of every repo on the boards (#50); never fails the page. */
-async function read_live(rows: BoardItem[]): Promise<LivePipeline> {
-    const repos = [...new Set(rows.map(r => r.repo).filter((r): r is string => !!r))].sort();
-    const ci: Record<string, string[]> = {};
-    try {
-        for (const p of await projects()) if (p.ci_workflow) ci[p.repo] = [p.ci_workflow];
-    } catch {
-        // without the projects, every repo's CI is `ci`
-    }
-    try {
-        return await live_pipeline(repos, ci);
-    } catch {
-        return { enabled: true, runs: [], prs: {}, failed: repos };
-    }
 }
 
 /**
