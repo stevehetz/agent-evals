@@ -82,7 +82,7 @@ Agent panel (browser) ──► bridge on the Mac mini (Tailscale only) ──�
 
 | | |
 | --- | --- |
-| **Work** | Every board, Needs you, pipeline stages, Running now, Done paged 10 at a time |
+| **Work** | Every board, Needs you, pipeline stages, Running now, Done paged 10 at a time, and for the owner "+ agent" / "agent ×" on each open issue to queue it for the agents |
 | **Agent tracing** | Every run as a trace with a step waterfall |
 | **Observability** | Runs, cost, success and run time per project and per agent, over time |
 | **Time to signal** | Issue → PR → CI → review → merge → deploy → E2E, median and p90 per gap |
@@ -93,8 +93,7 @@ Agent panel (browser) ──► bridge on the Mac mini (Tailscale only) ──�
 | **In the terminal** | `npm run status`: the Work view for a CLI session |
 
 **Coming:** filing the panel's drafts to GitHub in one click, handing them to the agents
-([#85](https://github.com/stevehetzl/agent-console/pull/85)); toggling the `agent` label
-from Work ([#89](https://github.com/stevehetzl/agent-console/pull/89)); a replay harness
+([#85](https://github.com/stevehetzl/agent-console/pull/85)); a replay harness
 ([#86](https://github.com/stevehetzl/agent-console/issues/86)) that re-runs a fixed set of past
 issues under a candidate model, prompt or pipeline change and compares the judges' scores,
 cost and time with the current setup, before the change ships.
@@ -146,7 +145,8 @@ pm2 start scripts/boards-pinger.mjs --name console-pinger && pm2 save
 Keys and tokens stay on the server; nothing secret is `NEXT_PUBLIC_*`.
 
 **Signing in:** the app is public and read-only. Only `OWNER_LOGIN` can sign in (GitHub OAuth;
-an encrypted, httpOnly session cookie for 7 days), which turns on the Agent panel and Admin.
+an encrypted, httpOnly session cookie for 7 days), which turns on the Agent panel, the `agent`
+toggle on Work (it labels issues with the owner's token) and Admin.
 Set up a GitHub OAuth App with the callback `https://console.stevehetzel.com/auth/callback`
 (and a second one with `http://localhost:3000/auth/callback` for local use), and put the four
 sign-in vars in Vercel's Production environment.

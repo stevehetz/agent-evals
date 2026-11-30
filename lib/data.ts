@@ -233,6 +233,14 @@ async function read_copy() {
 }
 
 /**
+ * The stored copy's rows only, never refreshing it: what the `agent` toggle (#39) checks a
+ * request against, so the toggle itself never writes to InvokeDB.
+ */
+export async function board_copy_rows(): Promise<BoardItem[]> {
+    return (await read_copy()).rows;
+}
+
+/**
  * Every item on the owners' boards, for the Work page (#30, #77; not per project), from
  * InvokeDB's copy, which the refresh keeps current (the Mac mini's pinger calls it every
  * minute). Not cached: one InvokeDB read, so every instance sees the same copy. A copy older

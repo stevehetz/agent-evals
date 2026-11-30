@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { connection } from 'next/server';
-import { Suspense } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { Term } from '@/components/term';
 import {
     board_summaries,
@@ -16,10 +16,13 @@ import {
     work_groups,
     work_view
 } from '@/lib/boards.mjs';
+import { AgentToggle } from '@/components/agent-toggle';
 import { LiveRefresh } from '@/components/live-refresh';
 import { boards_error_kind } from '@/lib/boards-fetch.mjs';
 import { board_items, projects, type BoardItem, type BoardsRead } from '@/lib/data';
 import { parse_db_date } from '@/lib/dates.mjs';
+import { AGENT_LABEL, can_toggle, has_agent_label } from '@/lib/label-toggle.mjs';
+import { session } from '@/lib/session';
 import { live_pipeline, type LivePipeline, type LiveRun } from '@/lib/github-live';
 import {
     elapsed,
@@ -69,7 +72,10 @@ function work_href(board: number | null, done_page = 1): string {
     return q ? `/?${q}` : '/';
 }
 
-/** Every board of the owner in one table (#30, #36): read-only; changes are made on GitHub. */
+/**
+ * Every board of the owner in one table (#30, #36): changes are made on GitHub, except the
+ * owner's `agent` toggle on open issues (#39).
+ */
 export default function WorkPage({ searchParams }: Props) {
     return (
         <>
@@ -79,7 +85,8 @@ export default function WorkPage({ searchParams }: Props) {
                 you, In Progress, Todo (in board order) and Done (the last {DONE_DAYS} days), with
                 each one’s <Term id="pipeline_stage">pipeline stage</Term> and the agent runs
                 going now. Copied from GitHub every minute, and every 15 s while you watch;
-                change things there.
+                change things there (signed in, the owner can also toggle an open issue’s{' '}
+                <code>agent</code> label here).
             </p>
             <Suspense fallback={<p className="empty">Loading boards…</p>}>
                 <Work searchParams={searchParams} />
@@ -148,6 +155,8 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
     const groups = work_groups(view, { done_page: one(query.done) }) as Group[];
     const summaries = board_summaries(all);
     const live = await read_live(rows);
+    // (#39) The signed-in owner can toggle `agent` on open issues; nobody else sees a toggle
+    const can_write = (await session()) !== null;
     const stage_of = stages(rows, live);
     // Needs you (#65): a PR waiting on the owner shows where it stands instead of its stage,
     // ready to merge first
@@ -225,6 +234,7 @@ async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
                             done={g.key === 'done'}
                             now={now}
                             stage_of={g.key === 'needs_you' ? needs_stage_of : stage_of}
+                            can_write={can_write}
                         />
                     ) : (
                         <p className="muted">
@@ -349,12 +359,14 @@ function WorkTable({
     rows,
     done,
     now,
-    stage_of
+    stage_of,
+    can_write
 }: {
     rows: BoardItem[];
     done: boolean;
     now: number;
     stage_of: StageOf;
+    can_write: boolean;
 }) {
     return (
         <table className="work-table">
@@ -378,6 +390,7 @@ function WorkTable({
                         done={done}
                         now={now}
                         stage={stage_of(item)}
+                        can_write={can_write}
                     />
                 ))}
             </tbody>
@@ -389,19 +402,27 @@ function Row({
     item,
     done,
     now,
-    stage
+    stage,
+    can_write
 }: {
     item: BoardItem;
     done: boolean;
     now: number;
     stage: Stage | null;
+    can_write: boolean;
 }) {
     const ref = item.repo && item.number ? `${item.repo.split('/')[1]}#${item.number}` : 'draft';
-    const badges = label_badges(item) as Badge[];
+    // (#39) With the toggle, the `agent` label is the toggle itself
+    const toggle =
+        can_write && can_toggle(item) && item.repo ? (
+            <AgentToggle repo={item.repo} number={Number(item.number)} has={has_agent_label(item)} />
+        ) : null;
+    const all_badges = label_badges(item) as Badge[];
+    const badges = toggle ? all_badges.filter(b => b.name !== AGENT_LABEL) : all_badges;
     const pr = pr_of(item);
     const when = done ? finished_at(item) : parse_db_date(item.updated_at);
     const iso = Number.isFinite(when) ? new Date(when).toISOString() : undefined;
-    const labels = badges.length ? <Labels badges={badges} /> : null;
+    const labels = badges.length || toggle ? <Labels badges={badges} toggle={toggle} /> : null;
     const pr_link = pr ? <PrLink pr={pr} /> : null;
     const badge = stage ? <StageBadge stage={stage} now={now} /> : null;
     return (
@@ -495,7 +516,7 @@ function StageBadge({ stage, now }: { stage: Stage; now: number }) {
 }
 
 /** Labels by meaning, always with their word: a dot for the owner's and the review's. */
-function Labels({ badges }: { badges: Badge[] }) {
+function Labels({ badges, toggle = null }: { badges: Badge[]; toggle?: ReactNode }) {
     return (
         <span className="work-labels">
             {badges.map(b => (
@@ -504,6 +525,7 @@ function Labels({ badges }: { badges: Badge[] }) {
                     {b.name}
                 </span>
             ))}
+            {toggle}
         </span>
     );
 }
