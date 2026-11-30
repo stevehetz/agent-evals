@@ -36,6 +36,9 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   (`reopened`). Dependabot and `deps/*` PRs never count, nor follow-ups to a PR that changed
   only uncounted files. `work_items.escaped` is null until the 7 days have passed, then 1 (with
   `escaped_by`, `escape_kind`, `escape_files`, the earliest escape) or 0, and never changes.
+  The collector asks InvokeDB which rows are still undecided (its `empty` filter on `escaped`,
+  `undecided_prs`, #137) rather than trusting how an empty number cell reads back, and writes a
+  decided escape over them (`work_item_changes`); its log says how many it decided.
   Limits: the file overlap is a heuristic (an unrelated bug in a busy file counts, a fix in
   another file doesn't), and it only sees what the repo records (labels, branch names, titles).
 - **LLM judges** (#5, `lib/judges.mjs`, the one place for the rubrics): three judges score each
