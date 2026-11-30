@@ -1,7 +1,7 @@
 'use client';
 
 // One reply's draft issues (#44, #45): editable cards, each with a checkbox (leave it out) and
-// its own "hand to agents" toggle, Create on each and, above them, Create all and Create all +
+// its own "hand to agents" toggle, Create on each and, below them, Create all and Create all +
 // hand to agents. Drafts are filed one at a time in the order shown, each in its own repo, by
 // the Server Action (lib/issue-actions.ts), which checks the session and the repo itself. A
 // failure shows on its card and doesn't stop the rest; a retry skips the ones created. A body's
@@ -89,6 +89,19 @@ export function DraftBatch({ drafts }: { drafts: Draft[] }) {
 
     return (
         <div className="plan-drafts">
+            {drafts.map((d, i) => (
+                <DraftCard
+                    key={i}
+                    n={i + 1}
+                    draft={d}
+                    card={cards[i]}
+                    busy={busy === i}
+                    locked={busy !== null}
+                    multi={drafts.length > 1}
+                    onChange={patch => set(i, patch)}
+                    onCreate={() => run([i], false)}
+                />
+            ))}
             {drafts.length > 1 && (
                 <div className="draft-batch-bar">
                     <button
@@ -110,19 +123,6 @@ export function DraftBatch({ drafts }: { drafts: Draft[] }) {
                     </span>
                 </div>
             )}
-            {drafts.map((d, i) => (
-                <DraftCard
-                    key={i}
-                    n={i + 1}
-                    draft={d}
-                    card={cards[i]}
-                    busy={busy === i}
-                    locked={busy !== null}
-                    multi={drafts.length > 1}
-                    onChange={patch => set(i, patch)}
-                    onCreate={() => run([i], false)}
-                />
-            ))}
         </div>
     );
 }

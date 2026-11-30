@@ -1395,7 +1395,7 @@ a.pager-link:hover {
 .draft-body-input {
     font-size: 13px;
 }
-/* Create (#45): Create all above the cards, a card's checkbox, toggle and result */
+/* Create (#45): Create all below the cards (#100), a card's checkbox, toggle and result */
 .draft-batch-bar,
 .draft-actions {
     display: flex;
@@ -1403,6 +1403,9 @@ a.pager-link:hover {
     align-items: center;
     gap: 6px 12px;
     font-size: 13px;
+}
+.draft-batch-bar {
+    margin-top: 4px;
 }
 .draft-actions {
     margin-top: 10px;
