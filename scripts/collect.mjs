@@ -5,7 +5,8 @@
 //
 // Reads INVOKEDB_API_KEY from .env.local, and GITHUB_TOKEN or the `gh` login. A project's
 // first run backfills it; later runs add only what's new. The Work page's boards aren't
-// collected: the app reads them live (#52).
+// collected: the app reads them live (#52). A project that fails is skipped with a warning;
+// the exit code is 1 only when every project failed (#147).
 
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -40,3 +41,5 @@ const summary = await collect_all({
 console.log(
     `\n${dry_run ? 'Dry run: ' : ''}${JSON.stringify(summary)} in ${Math.round((Date.now() - started) / 1000)} s`
 );
+// One project failing is a warning (#147); every one failing fails the run
+if (summary.all_failed) process.exit(1);
