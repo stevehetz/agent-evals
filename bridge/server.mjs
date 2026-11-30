@@ -55,7 +55,8 @@ mkdirSync(s.conversations, { recursive: true, mode: 0o700 });
 mkdirSync(s.mirrors, { recursive: true, mode: 0o700 });
 /** Each repo's last sync: { synced_at, error }. */
 const mirrors = {};
-let syncing = false;
+/** The sync in progress, if any: a turn waits for it, so it never reads a folder mid-reset. */
+let syncing = null;
 
 const git = args =>
     new Promise((resolve, reject) =>
@@ -64,10 +65,15 @@ const git = args =>
         )
     );
 
-async function sync_mirrors() {
+function sync_mirrors() {
     if (syncing || busy) return;
-    syncing = true;
+    syncing = sync_all().finally(() => (syncing = null));
+}
+
+async function sync_all() {
     for (const [repo, dir] of s.repos) {
+        // A turn that started meanwhile is waiting: stop between repos, the rest sync next time
+        if (busy) return;
         const commands = sync_commands(repo, dir, s, existsSync(path.join(dir, '.git')));
         if (!commands.length) continue;
         try {
@@ -78,7 +84,6 @@ async function sync_mirrors() {
             console.error(`${new Date().toISOString()} sync ${repo}: ${e.message}`);
         }
     }
-    syncing = false;
 }
 
 const conversation_file = id => path.join(s.conversations, `${id}.json`);
@@ -181,6 +186,13 @@ const server = http.createServer(async (req, res) => {
     conv = begin_turn(conv, plan.prompt, Date.now(), plan.images.length);
     save_conversation(conv);
     busy = true;
+    // Never read the copies while they're being reset: wait out a sync in progress (it stops
+    // after the repo it's on, since busy is set)
+    if (syncing) await syncing;
+    if (res.destroyed) {
+        busy = false;
+        return;
+    }
 
     res.writeHead(200, {
         'content-type': 'text/event-stream',
