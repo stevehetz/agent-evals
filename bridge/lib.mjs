@@ -35,7 +35,8 @@ export const DEFAULT_REPO_NAMES = ['invokedb', 'agent-console', 'agent-pipeline'
 
 /**
  * Repos Claude reads but never drafts issues for (#103): the owner's cross-project notes
- * (AGENTS.md, HANDOFF.md), which have no board or pipeline.
+ * (AGENTS.md, HANDOFF.md, and each project's handoff and planning docs in
+ * projects/<project>/), which have no board or pipeline.
  */
 export const NOTES_REPOS = new Set(['stevehetzl/workspace']);
 
