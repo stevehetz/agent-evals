@@ -1,8 +1,8 @@
 'use client';
 
-// One reply's draft issues (#44, #45): editable cards, each with a checkbox (leave it out) and
-// its own "hand to agents" toggle, Create on each and, below them, Create all and Create all +
-// hand to agents. Drafts are filed one at a time in the order shown, each in its own repo, by
+// One reply's draft issues (#44, #45, #125): editable cards, each with a checkbox (leave it out)
+// and two buttons, Create (without `agent`) and Create and Assign Agent (with it), and, below
+// them, Create all and Create all and Assign Agent. Drafts are filed one at a time in the order shown, each in its own repo, by
 // the Server Action (lib/issue-actions.ts), which checks the session and the repo itself. A
 // failure shows on its card and doesn't stop the rest; a retry skips the ones created. A body's
 // `#draft-N` (the Nth draft here) becomes the real `owner/name#number` once that one exists.
@@ -28,16 +28,17 @@ interface Card {
     title: string;
     body: string;
     include: boolean;
-    agent: boolean;
     created: Created | null;
     error: string | null;
 }
 
 export function DraftBatch({ drafts }: { drafts: Draft[] }) {
     const [cards, setCards] = useState<Card[]>(() =>
-        drafts.map(d => ({ title: d.title, body: d.body, include: true, agent: false, created: null, error: null }))
+        drafts.map(d => ({ title: d.title, body: d.body, include: true, created: null, error: null }))
     );
     const [busy, setBusy] = useState<number | null>(null);
+    // Whether the run in progress adds `agent`, so only the clicked button says "Creating…"
+    const [busyAgent, setBusyAgent] = useState(false);
 
     const set = (i: number, patch: Partial<Card>) =>
         setCards(all => all.map((c, j) => (j === i ? { ...c, ...patch } : c)));
@@ -46,6 +47,7 @@ export function DraftBatch({ drafts }: { drafts: Draft[] }) {
     // links see the numbers of those created just before it
     async function run(which: number[], all_agent: boolean) {
         if (busy !== null) return;
+        setBusyAgent(all_agent);
         const list = cards.map(c => ({ ...c }));
         for (const i of which) {
             const c = list[i];
@@ -65,7 +67,7 @@ export function DraftBatch({ drafts }: { drafts: Draft[] }) {
                         title: c.title,
                         body,
                         labels: drafts[i].labels,
-                        agent: all_agent || c.agent
+                        agent: all_agent
                     });
                 } catch {
                     result = { ok: false, error: 'Couldn’t reach the console. Try again.' };
@@ -99,7 +101,8 @@ export function DraftBatch({ drafts }: { drafts: Draft[] }) {
                     locked={busy !== null}
                     multi={drafts.length > 1}
                     onChange={patch => set(i, patch)}
-                    onCreate={() => run([i], false)}
+                    busyAgent={busyAgent}
+                    onCreate={agent => run([i], agent)}
                 />
             ))}
             {drafts.length > 1 && (
@@ -116,7 +119,7 @@ export function DraftBatch({ drafts }: { drafts: Draft[] }) {
                         onClick={() => run(pending, true)}
                         disabled={busy !== null || !pending.length}
                     >
-                        Create all + hand to agents
+                        Create all and Assign Agent
                     </button>
                     <span className="muted">
                         {done ? `${done} of ${drafts.length} created` : `${pending.length} of ${drafts.length} checked`}
@@ -132,6 +135,7 @@ function DraftCard({
     draft,
     card,
     busy,
+    busyAgent,
     locked,
     multi,
     onChange,
@@ -141,10 +145,11 @@ function DraftCard({
     draft: Draft;
     card: Card;
     busy: boolean;
+    busyAgent: boolean;
     locked: boolean;
     multi: boolean;
     onChange: (patch: Partial<Card>) => void;
-    onCreate: () => void;
+    onCreate: (agent: boolean) => void;
 }) {
     const [editing, setEditing] = useState(false);
     const created = card.created;
@@ -208,17 +213,11 @@ function DraftCard({
                     </a>
                 ) : (
                     <>
-                        <label className="draft-check">
-                            <input
-                                type="checkbox"
-                                checked={card.agent}
-                                disabled={locked}
-                                onChange={e => onChange({ agent: e.target.checked })}
-                            />
-                            Hand to agents
-                        </label>
-                        <button type="button" onClick={onCreate} disabled={locked || !draft.repo}>
-                            {busy ? 'Creating…' : 'Create'}
+                        <button type="button" onClick={() => onCreate(false)} disabled={locked || !draft.repo}>
+                            {busy && !busyAgent ? 'Creating…' : 'Create'}
+                        </button>
+                        <button type="button" onClick={() => onCreate(true)} disabled={locked || !draft.repo}>
+                            {busy && busyAgent ? 'Creating…' : 'Create and Assign Agent'}
                         </button>
                     </>
                 )}
