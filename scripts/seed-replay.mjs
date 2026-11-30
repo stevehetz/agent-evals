@@ -66,9 +66,15 @@ const prs = gh(['pr', 'list', '-R', repo, '--state', 'merged', '--limit', '1000'
     base_sha: p.baseRefOid
 }));
 
-const candidates = replay_candidates(items, eval_results, escapes, { project, repo, issues, prs });
+// A case needs its PR's base commit to replay from (the runner refuses one without it), and a
+// dataset can't be reseeded, so leave those out rather than write a dead case
+const all = replay_candidates(items, eval_results, escapes, { project, repo, issues, prs });
+const candidates = all.filter(c => c.base_sha);
 const picked = pick_cases(candidates, n);
-console.log(`${project}: ${candidates.length} candidates, picked ${picked.length} for ${dataset}`);
+const no_base = all.length - candidates.length;
+console.log(
+    `${project}: ${candidates.length} candidates${no_base ? ` (${no_base} left out: no base commit)` : ''}, picked ${picked.length} for ${dataset}`
+);
 for (const c of picked) {
     console.log(`  ${repo}#${c.issue} (PR #${c.pr}, ${c.tags.kind}/${c.tags.size ?? '?'}): ${c.title}`);
 }
@@ -80,6 +86,7 @@ if (dry_run) {
 
 await db.insert(
     TABLE.eval_cases,
-    picked.map(c => ({ ...case_row(c, dataset), project }))
+    // case_row's id always says replay-v1 (lib/replay.mjs `case_id`); name the dataset seeded
+    picked.map(c => ({ ...case_row(c, dataset), case_id: `${dataset}:${c.repo}#${c.issue}`, project }))
 );
 console.log(`Wrote ${picked.length} cases to eval_cases (${dataset})`);
