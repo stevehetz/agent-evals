@@ -11,6 +11,7 @@ import { GitHub } from './github.mjs';
 import { InvokeDB } from './invokedb.mjs';
 import { live_from_rows, NO_LIVE } from './live-copy.mjs';
 import { active_projects } from './projects.mjs';
+import { retry_once } from './refresh-failure.mjs';
 import { TABLE } from './schema.mjs';
 
 export interface Project {
@@ -286,11 +287,15 @@ async function ci_workflows(): Promise<Record<string, string[]>> {
  */
 async function read_copy() {
     const d = db();
-    const [rows, sync, live] = await Promise.all([
-        d.query_all(TABLE.board_items),
-        read_sync(d),
-        d.query_all(TABLE.live_pipeline).catch(() => [])
-    ]);
+    // A failed read is tried once more after a second (#154): InvokeDB's deploys leave a gap
+    // of a few seconds
+    const [rows, sync, live] = await retry_once(() =>
+        Promise.all([
+            d.query_all(TABLE.board_items),
+            read_sync(d),
+            d.query_all(TABLE.live_pipeline).catch(() => [])
+        ])
+    );
     return { rows: one_per_item(rows) as BoardItem[], sync, live: live as Record<string, unknown>[] };
 }
 

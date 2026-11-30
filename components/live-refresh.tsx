@@ -1,7 +1,9 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, useTransition } from 'react';
+import { useContext, useEffect, useState, useTransition } from 'react';
+import { RefreshFailureContext } from '@/components/keep-boards';
+import { refresh_note } from '@/lib/refresh-failure.mjs';
 
 /** How often Work reloads itself while the tab is visible (#52; 15 s since #77, each reload being one InvokeDB read). */
 const EVERY_MS = 15_000;
@@ -16,7 +18,8 @@ function ago(ms: number): string {
 /**
  * "Updated <n>s ago" for the boards read from GitHub, a Refresh button, and a refresh by
  * itself every 15 s while the tab is visible (#52, #77). `fetched_at` is when the copy was read from
- * GitHub (a reload may show the same copy until the refresh behind it lands).
+ * GitHub (a reload may show the same copy until the refresh behind it lands). When a refresh
+ * failed and the boards on screen were kept (#154, components/keep-boards.tsx), a note says so.
  */
 export function LiveRefresh({ fetched_at }: { fetched_at: number }) {
     const router = useRouter();
@@ -28,6 +31,8 @@ export function LiveRefresh({ fetched_at }: { fetched_at: number }) {
     const [asking, start_asked] = useTransition();
     const [last, set_last] = useState<'asked' | 'timer' | null>(null);
     const [now, set_now] = useState<number | null>(null);
+    // (#154) The last refresh failed and the boards on screen were kept: say so until a good one
+    const failure = useContext(RefreshFailureContext);
 
     useEffect(() => {
         const tick = () => set_now(Date.now());
@@ -86,6 +91,11 @@ export function LiveRefresh({ fetched_at }: { fetched_at: number }) {
             >
                 {busy ? 'Refreshing…' : 'Refresh'}
             </button>
+            {failure && (
+                <span className="refresh-failed">
+                    {refresh_note({ ...failure, fetched_at })}
+                </span>
+            )}
             <span className="sr-only" role="status">
                 {announce}
             </span>

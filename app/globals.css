@@ -1146,6 +1146,10 @@ a.label:hover {
 .live-refresh .link-button {
     text-decoration: underline;
 }
+/* A failed refresh over the boards kept on screen (#154) */
+.live-refresh {
+    flex-wrap: wrap;
+}
 .live-refresh .link-button:disabled {
     cursor: default;
     text-decoration: none;

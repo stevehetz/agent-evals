@@ -135,7 +135,12 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   key, read-write on `board_items`, `board_sync` and `live_pipeline` only) in Vercel; without them Work shows
   the copy it has, and a card when there's none. A GitHub error, a token without access or a
   rate limit (`boards_error_kind`) shows a card only when there's no copy to show; other pages
-  don't read boards. Above the table `components/live-refresh.tsx` says
+  don't read boards. A failed read of the copy (#154: InvokeDB restarting for a deploy; its
+  client marks its errors `service: 'invokedb'`, `invokedb_error`, so the card names InvokeDB,
+  not GitHub) is tried once more after a second (`retry_once`, `lib/refresh-failure.mjs`); if
+  it still fails during a refresh, `components/keep-boards.tsx` keeps the boards already on
+  screen with a note in the "Updated" line (`refresh_note`) until the next good refresh, and
+  shows the card only with nothing to show yet (`what_to_show`). Above the table `components/live-refresh.tsx` says
   "Updated <n>s ago" (when GitHub was read), has a Refresh button (`router.refresh()`) and
   refreshes by itself every 15 s while the tab is visible. Columns: closed/merged or a Status
   naming done → Done (shown for 14 days), a Status naming progress → In Progress, else Todo.
@@ -278,7 +283,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 - Node 22. `lib/` is plain ESM (`.mjs`, JSDoc), shared by the scripts and the app:
   `parse.mjs`, `signal.mjs`, `stats.mjs`, `time-to-signal.mjs`, `escapes.mjs`, `projects.mjs`
   `durations.mjs`, `judges.mjs`, `eval-stats.mjs`, `evals-nav.mjs`, `pipeline-stage.mjs`,
-  `agent-chat.mjs`, `draft-created.mjs`, `work-groups.mjs`, `markdown.mjs`, `admin-health.mjs`, `status.mjs`, `label-toggle.mjs`,
+  `agent-chat.mjs`, `draft-created.mjs`, `work-groups.mjs`, `markdown.mjs`, `admin-health.mjs`, `status.mjs`, `label-toggle.mjs`, `refresh-failure.mjs`,
   `replay.mjs` (#104: the replay suite's cases, their pick and rows, two labels compared; #105: the runner's branch, caller rewrite and issue; #106: the marker read back, a case's checks, totals and outcomes; #107: the comparison page's labels, default pair and links),
   `issue-create.mjs` (but its `file_issue`, given a `fetch`) and `auth.mjs` are pure (as are
   `live-copy.mjs`'s `live_rows`, `live_from_rows` and `diff_live`) (a

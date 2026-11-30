@@ -17,6 +17,7 @@ import {
     work_view
 } from '@/lib/boards.mjs';
 import { AgentToggle } from '@/components/agent-toggle';
+import { KeepBoards, type RefreshFailure } from '@/components/keep-boards';
 import { LiveRefresh } from '@/components/live-refresh';
 import { WorkGroup } from '@/components/work-group';
 import { default_open } from '@/lib/work-groups.mjs';
@@ -125,25 +126,49 @@ async function Work({ searchParams }: Pick<Props, 'searchParams'>) {
     );
 }
 
-/** Why the boards couldn't be read just now (#52), as a card. */
+/**
+ * Why the boards couldn't be read just now (#52), as a card, naming the service that failed
+ * (#154): the copy in InvokeDB, or GitHub when there was no copy and refreshing it failed.
+ */
 const BOARDS_ERRORS: Record<string, string> = {
+    invokedb: 'Couldn’t read the boards’ copy from InvokeDB just now. Try again in a minute.',
     rate_limit:
         'GitHub is rate-limiting the boards read just now. Reload the page in a few minutes.',
     access: 'GitHub refused to show the boards: GITHUB_READ_TOKEN needs to be a classic token with repo and read:project.',
     error: 'Couldn’t read the boards from GitHub just now. Try again in a minute.'
 };
 
+/**
+ * The boards, or, when the read failed (#154), a failure the browser shows as a note over the
+ * boards already on screen (`KeepBoards`), and as the error card only with nothing to show.
+ */
 async function Boards({ query }: { query: Awaited<Props['searchParams']> }) {
     let read: BoardsRead;
     try {
         read = await board_items();
     } catch (e) {
+        const failure = failure_of(e);
+        const kind = failure.kind;
         return (
-            <div className="card empty error-box" role="alert">
-                {BOARDS_ERRORS[boards_error_kind(e)]}
-            </div>
+            <KeepBoards
+                failure={failure}
+                card={
+                    <div className="card empty error-box" role="alert">
+                        {BOARDS_ERRORS[kind]}
+                    </div>
+                }
+            />
         );
     }
+    return <KeepBoards failure={null}>{await boards_view(read, query)}</KeepBoards>;
+}
+
+/** A failed read of the boards, stamped with when it failed (#154). */
+function failure_of(error: unknown): RefreshFailure {
+    return { failed_at: Date.now(), kind: boards_error_kind(error) };
+}
+
+async function boards_view(read: BoardsRead, query: Awaited<Props['searchParams']>) {
     if (!read.ok) {
         return (
             <div className="card empty">
