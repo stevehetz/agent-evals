@@ -13,7 +13,8 @@
 //
 // The CLI feel (#84): Esc stops a turn, ↑ / ↓ in an empty box recall earlier messages (this
 // conversation's, then those this browser kept), Claude's steps show between its text as they
-// run, its replies render as Markdown (components/markdown.tsx, never as HTML), and /new,
+// run, its replies and the owner's messages (#98) render as Markdown (components/markdown.tsx,
+// never as HTML), and /new,
 // /resume and /clear work in the box (typing / lists them).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
@@ -518,7 +519,7 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
                     if (t.role === 'you') {
                         return (
                             <li key={i} className="plan-turn you">
-                                <div className="plan-text">{t.text}</div>
+                                <Markdown text={t.text} />
                             </li>
                         );
                     }

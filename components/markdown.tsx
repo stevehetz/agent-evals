@@ -1,4 +1,4 @@
-// Claude's reply text as Markdown (#84): lib/markdown.mjs reads it into plain data and this
+// Claude's reply text, and the owner's messages (#98), as Markdown (#84): lib/markdown.mjs reads it into plain data and this
 // renders that as React elements, so no HTML in a reply is ever rendered as HTML (React
 // escapes every string) and links are only http(s) or mailto, opening in a new tab.
 import type { ReactNode } from 'react';
@@ -17,7 +17,10 @@ type Block =
     | { type: 'code'; lang: string; text: string }
     | { type: 'quote'; children: Block[] }
     | { type: 'list'; ordered: boolean; start: number; items: Block[][] }
+    | { type: 'table'; align: Align[]; head: Inline[][]; rows: Inline[][][] }
     | { type: 'hr' };
+
+type Align = 'left' | 'center' | 'right' | null;
 
 function inlines(list: Inline[]): ReactNode[] {
     return list.map((n, i) => {
@@ -70,6 +73,36 @@ function blocks(list: Block[]): ReactNode[] {
                     </ol>
                 ) : (
                     <ul key={i}>{items}</ul>
+                );
+            }
+            case 'table': {
+                // A wide table scrolls sideways inside its box, not the panel (#98)
+                const style = (j: number) => (b.align[j] ? { textAlign: b.align[j] } : undefined);
+                return (
+                    <div key={i} className="md-table">
+                        <table>
+                            <thead>
+                                <tr>
+                                    {b.head.map((cell, j) => (
+                                        <th key={j} style={style(j)}>
+                                            {inlines(cell)}
+                                        </th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {b.rows.map((row, r) => (
+                                    <tr key={r}>
+                                        {row.map((cell, j) => (
+                                            <td key={j} style={style(j)}>
+                                                {inlines(cell)}
+                                            </td>
+                                        ))}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 );
             }
             case 'hr':

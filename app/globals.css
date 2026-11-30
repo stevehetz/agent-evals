@@ -1187,6 +1187,7 @@ a.pager-link:hover {
 }
 .plan-turn.you .plan-text {
     max-width: 85%;
+    min-width: 0;
     padding: 8px 12px;
     border-radius: 14px 14px 4px 14px;
     background: color-mix(in srgb, var(--accent) 16%, var(--surface));
@@ -1321,6 +1322,29 @@ a.pager-link:hover {
 }
 .plan-text.md a {
     color: var(--accent);
+}
+/* Tables (#98): a wide one scrolls sideways inside its box */
+.plan-text.md .md-table {
+    max-width: 100%;
+    overflow-x: auto;
+    margin: 0 0 8px;
+}
+.plan-text.md table {
+    border-collapse: collapse;
+    font-size: 13px;
+    line-height: 1.4;
+}
+.plan-text.md th,
+.plan-text.md td {
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: normal;
+}
+.plan-text.md th {
+    font-weight: 600;
+    background: var(--hover);
 }
 .plan-error {
     color: var(--critical-text);
