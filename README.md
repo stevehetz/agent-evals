@@ -1,4 +1,4 @@
-# agent-console
+# <img src="app/icon.svg" alt="" width="40" align="top"> agent-console
 
 **The console for a team of AI coding agents:** what they're working on across every repo, and
 how well they do it. Live at **https://console.stevehetzel.com**.
