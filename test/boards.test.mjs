@@ -8,6 +8,7 @@ import {
     column_of,
     copy_state,
     diff_rows,
+    home_boards,
     LOCK_MS,
     may_refresh,
     REFRESH_AFTER_MS,
@@ -22,6 +23,7 @@ import {
     page_of,
     pr_of,
     relative_time,
+    short_repo,
     work_groups,
     work_view
 } from '../lib/boards.mjs';
@@ -575,4 +577,59 @@ test('may_refresh: one at a time, a dead lock expires, and not when just refresh
     assert.equal(may_refresh(fresh, now, { force: true }), true);
     // force never skips the lock
     assert.equal(may_refresh({ ...fresh, refreshing_at: now - 1_000 }, now, { force: true }), false);
+});
+
+test('home_boards: each repo to the board with most of its items, a tie to the lower number (#143)', () => {
+    const homes = home_boards([
+        row({ item_id: 'a', board: 3, board_title: 'other' }),
+        row({ item_id: 'b', board: 2 }),
+        row({ item_id: 'c', board: 2 }),
+        row({ item_id: 'd', board: 5, board_title: 'five', repo: 'stevehetzl/invokedb' }),
+        row({ item_id: 'e', board: 1, board_title: 'InvokeDB', repo: 'stevehetzl/invokedb' }),
+        row({ item_id: 'f', board: null, board_title: null, repo: 'stevehetzl/dash' })
+    ]);
+    assert.deepEqual(homes.get('stevehetzl/agent-console'), { board: 2, title: 'agent-console' });
+    assert.deepEqual(homes.get('stevehetzl/invokedb'), { board: 1, title: 'InvokeDB' });
+    assert.equal(homes.has('stevehetzl/dash'), false);
+});
+
+test('short_repo: the name after the owner', () => {
+    assert.equal(short_repo('stevehetzl/dash'), 'dash');
+    assert.equal(short_repo('dash'), 'dash');
+    assert.equal(short_repo(null), '');
+});
+
+test('work_view: a PR off the boards takes its repo board name and filter, else its short name (#143)', () => {
+    const pr = (repo, number) =>
+        row({
+            item_id: `pr:${repo}#${number}`,
+            board: null,
+            board_title: null,
+            kind: 'pr',
+            repo,
+            number,
+            labels: 'needs-owner'
+        });
+    const rows = [
+        row({ item_id: 'a' }),
+        row({ item_id: 'b', board: 1, board_title: 'InvokeDB', repo: 'stevehetzl/invokedb' }),
+        pr('stevehetzl/invokedb', 430),
+        pr('stevehetzl/agent-console', 64),
+        pr('stevehetzl/dash', 5)
+    ];
+    const titles = v => v.needs_you.map(r => [r.item_id, r.board_title]);
+    assert.deepEqual(titles(work_view(rows, { now: NOW })), [
+        ['pr:stevehetzl/invokedb#430', 'InvokeDB'],
+        ['pr:stevehetzl/agent-console#64', 'agent-console'],
+        ['pr:stevehetzl/dash#5', 'dash']
+    ]);
+    // Each board's filter lists its repo's PRs; a repo on no board only under All
+    assert.deepEqual(titles(work_view(rows, { now: NOW, board: 1 })), [
+        ['pr:stevehetzl/invokedb#430', 'InvokeDB']
+    ]);
+    assert.deepEqual(titles(work_view(rows, { now: NOW, board: 2 })), [
+        ['pr:stevehetzl/agent-console#64', 'agent-console']
+    ]);
+    // The stored rows aren't changed
+    assert.equal(rows[2].board_title, null);
 });
