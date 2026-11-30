@@ -95,7 +95,9 @@ test('label_request: add posts the label, remove deletes it', () => {
 test('label_error: success, an already-removed label, and refusals', () => {
     assert.equal(label_error(200, true), null);
     assert.equal(label_error(200, false), null);
-    assert.equal(label_error(404, false), null);
+    assert.equal(label_error(404, false, 'Label does not exist'), null);
+    assert.match(label_error(404, false, 'Not Found') || '', /no write access/);
+    assert.match(label_error(404, false) || '', /no write access/);
     assert.match(label_error(404, true) || '', /no write access/);
     assert.match(label_error(403, false) || '', /no write access/);
     assert.match(label_error(401, true) || '', /sign in again/);

@@ -107,7 +107,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   again, checks (`check_toggle`) that the repo and number are an open issue in InvokeDB's copy
   of the boards (`board_copy_rows()`: read with the read-only key, never refreshed, so a
   forged repo is refused and nothing is written to InvokeDB), then adds or removes the label
-  with the session's token (`label_request`; a 404 on removal means it's already gone). A
+  with the session's token (`label_request`; a 404 on removal saying "Label does not exist" means it's already gone; any other 404 is a
+  refusal). A
   failure (`label_error`) shows a short message on the row and changes nothing. GitHub's answer
   shows at once (the row's toggles share it, `shown_has`) until the copy agrees, at most
   `PENDING_MS`. Signed out or as anyone else, no toggle shows.

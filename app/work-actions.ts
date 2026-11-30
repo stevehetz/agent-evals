@@ -29,6 +29,7 @@ export async function toggle_agent_label(repo: string, number: number, add: bool
 
     const req = label_request(checked);
     let status: number;
+    let message: unknown;
     try {
         const res = await fetch(`https://api.github.com${req.path}`, {
             method: req.method,
@@ -43,9 +44,16 @@ export async function toggle_agent_label(repo: string, number: number, add: bool
             cache: 'no-store'
         });
         status = res.status;
+        if (status === 404) {
+            // Tells "the label isn't there" from "the token can't see the repo" (label_error).
+            message = await res
+                .json()
+                .then((b: { message?: unknown } | null) => b?.message)
+                .catch(() => undefined);
+        }
     } catch {
         return { ok: false, error: 'Couldn’t reach GitHub; nothing changed.' };
     }
-    const error = label_error(status, checked.add);
+    const error = label_error(status, checked.add, message);
     return error ? { ok: false, error } : { ok: true, has: checked.add };
 }
