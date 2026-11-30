@@ -139,7 +139,9 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `hold` (#65). Each PR there labelled `needs-owner` or `hold` shows, in place of its stage,
   where it stands (`owner_pr_state`, from its live labels and CI): CI failed → Checks failing,
   `review-changes` → Changes requested, `review-ok` with CI passed (or unknown) → Ready to
-  merge, else In review; Ready to merge sorts first. The page (#36) is one
+  merge, else In review; Ready to merge sorts first. Such a PR, on no board, takes its repo's
+  home board (#143, `home_boards`: the board with most of the repo's items) for its Project
+  name and board filter; a repo on no board shows its short name, under All only. The page (#36) is one
   table grouped Needs you / In Progress / Todo / Done (an item in Needs you isn't repeated;
   Done newest first, 10 a page: `?done=<n>`, Newer / Older, `page_of`, #75), labels coloured by `label_tone`.
   Each group collapses, and which are open is remembered in this browser (#132,
