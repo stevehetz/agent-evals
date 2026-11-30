@@ -60,6 +60,11 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   place the SDK is used; tests never call the model. **InvokeDB refuses a string cell over
   2,000 characters**: `fit_details` shortens a judge's quotes (and only then drops list
   entries, counted in `omitted`) so `details` fits, and `reasoning` is clipped.
+- **Seeding a replay dataset** (#108; `scripts/seed-replay.mjs`): `node scripts/seed-replay.mjs
+  [--dataset replay-v1] [--project agent-console] [--n 10] [--dry-run]` picks ~10 cases with
+  `replay_candidates` + `pick_cases` (only ones with a base commit) and writes `case_row`s, with
+  the dataset in the case id, to `eval_cases`. It refuses a dataset that already has cases (a
+  dataset is fixed once replays ran against it; seed a new one). Needs the read-write key.
 - **The replay runner** (#105, part of #86; `scripts/replay.mjs`, its pure rules in
   `lib/replay.mjs`): `npm run replay -- --dataset replay-v1 --label <name> --ref <agent-pipeline
   ref> [--model <id>] [--case <case id>] [--timeout <min>] [--dry-run]`, run by hand by the
