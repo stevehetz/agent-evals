@@ -7,9 +7,9 @@ import { eval_summary } from '@/lib/eval-stats.mjs';
 import { day_label, money, percent, project_path, repo_url } from '@/lib/format';
 import { JUDGE_MODEL } from '@/lib/judges.mjs';
 
-type Props = PageProps<'/evals/[project]/evals'>;
+type Props = PageProps<'/evals/[project]/judges'>;
 
-export default function EvalsPage({ params }: Props) {
+export default function JudgesPage({ params }: Props) {
     return (
         <>
             <p className="page-note">
@@ -17,7 +17,7 @@ export default function EvalsPage({ params }: Props) {
                 as scored by LLM judges.
             </p>
             <Suspense fallback={<p className="empty">Loading the judges’ results…</p>}>
-                <Evals params={params} />
+                <Judges params={params} />
             </Suspense>
         </>
     );
@@ -30,7 +30,7 @@ const VERDICT_WORD: Record<string, string> = {
     cannot_tell: 'can’t tell'
 };
 
-async function Evals({ params }: { params: Props['params'] }) {
+async function Judges({ params }: { params: Props['params'] }) {
     await connection();
     const { project: slug } = await params;
     const p = await get_project(slug);

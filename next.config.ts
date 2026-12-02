@@ -22,6 +22,12 @@ const nextConfig: NextConfig = {
                 destination: '/evals/agent-console/:path*',
                 permanent: true
             },
+            // A project's Evals tab became Judges (#158)
+            {
+                source: '/evals/:project/evals',
+                destination: '/evals/:project/judges',
+                permanent: true
+            },
             // Work became the home page and the project pages moved under /evals (#49)
             { source: '/work', destination: '/', permanent: true },
             // Plan with Claude became the Agent panel on Work (#63)

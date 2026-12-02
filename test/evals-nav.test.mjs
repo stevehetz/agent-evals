@@ -25,16 +25,17 @@ test('current_tab keeps Runs for a run page and nothing for an overview', () => 
     assert.equal(current_tab('/evals/invokedb/runs'), '/runs');
     assert.equal(current_tab('/evals/invokedb/runs/42'), '/runs');
     assert.equal(current_tab('/evals/invokedb/signal'), '/signal');
-    assert.equal(current_tab('/evals/invokedb/evals'), '/evals');
+    assert.equal(current_tab('/evals/invokedb/judges'), '/judges');
     assert.equal(current_tab('/evals/invokedb/other'), '');
 });
 
 test('picker_href goes to the same tab of the chosen project, or All', () => {
     assert.equal(picker_href('/evals/invokedb/runs/42', 'dash'), '/evals/dash/runs');
     assert.equal(picker_href('/evals/invokedb/signal', 'dash'), '/evals/dash/signal');
+    assert.equal(picker_href('/evals/invokedb/judges', 'dash'), '/evals/dash/judges');
     assert.equal(picker_href('/evals/invokedb', 'dash'), '/evals/dash');
     assert.equal(picker_href('/evals', 'dash'), '/evals/dash');
-    assert.equal(picker_href('/evals/invokedb/evals', null), '/evals');
+    assert.equal(picker_href('/evals/invokedb/judges', null), '/evals');
     assert.equal(picker_href('/evals', 'a b'), '/evals/a%20b');
 });
 
