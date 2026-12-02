@@ -196,6 +196,15 @@ test('needs_you: an open item with needs-owner, agent-stuck or you', () => {
     assert.ok(!needs_you(row({ labels: 'young' })));
 });
 
+test('needs_you: Backlog outranks you, not needs-owner or agent-stuck (#160)', () => {
+    assert.ok(!needs_you(row({ status: 'Backlog', labels: 'you' })));
+    assert.ok(!needs_you(row({ status: 'Backlog', labels: 'agent, you' })));
+    assert.ok(needs_you(row({ status: 'Backlog', labels: 'you, needs-owner' })));
+    assert.ok(needs_you(row({ status: 'Backlog', labels: 'agent-stuck' })));
+    assert.ok(needs_you(row({ status: 'Todo', labels: 'you' })));
+    assert.ok(needs_you(row({ kind: 'pr', status: 'Backlog', labels: 'hold' })));
+});
+
 test('needs_you: an open PR labelled hold (#65), but not a held issue', () => {
     assert.ok(needs_you(row({ kind: 'pr', labels: 'hold, review-ok' })));
     assert.ok(needs_you(row({ kind: 'pr', labels: 'needs-owner' })));
@@ -426,6 +435,7 @@ test('work_groups: Needs you first and not repeated, then In Progress, Todo, Bac
         row({ item_id: 'bl0', position: 6, number: 41, status: 'Backlog' }),
         row({ ...invokedb, item_id: 'bl2', position: 8, number: 42, status: 'Backlog' }),
         row({ item_id: 'blyou', position: 9, number: 43, status: 'Backlog', labels: 'needs-owner' }),
+        row({ item_id: 'bl3', position: 10, number: 44, status: 'Backlog', labels: 'you' }),
         row({ item_id: 'd1', number: 30, state: 'closed', closed_at: '2026-11-27T00:00:00Z' }),
         row({ ...invokedb, item_id: 'd2', number: 31, state: 'closed', closed_at: '2026-11-28T00:00:00Z' })
     ];
@@ -440,12 +450,13 @@ test('work_groups: Needs you first and not repeated, then In Progress, Todo, Bac
     assert.deepEqual(ids.in_progress, ['prog']);
     // By board, then board order; Backlog items aren't in Todo
     assert.deepEqual(ids.todo, ['i1', 'b0', 'b2']);
-    assert.deepEqual(ids.backlog, ['bl2', 'bl0', 'bl1']);
+    // Backlog outranks `you` (bl3), not `needs-owner` (blyou)
+    assert.deepEqual(ids.backlog, ['bl2', 'bl0', 'bl1', 'bl3']);
     // Newest first across boards
     assert.deepEqual(ids.done, ['d2', 'd1']);
     assert.deepEqual(
         groups.map(g => g.count),
-        [3, 1, 3, 3, 2]
+        [3, 1, 3, 4, 2]
     );
     assert.ok(groups.every(g => g.hidden === 0));
 });

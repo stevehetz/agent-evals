@@ -146,7 +146,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   naming done → Done (shown for 14 days), a Status naming progress → In Progress, an open item whose Status names backlog → Backlog (#160: on
   the board, not planned yet), else Todo.
   Needs you: open items labelled `needs-owner`, `agent-stuck` or `you`, and open PRs labelled
-  `hold` (#65). Each PR there labelled `needs-owner` or `hold` shows, in place of its stage,
+  `hold` (#65); Backlog outranks `you` (#160: a Backlog issue labelled only `you` stays in
+  Backlog). Each PR there labelled `needs-owner` or `hold` shows, in place of its stage,
   where it stands (`owner_pr_state`, from its live labels and CI): CI failed → Checks failing,
   `review-changes` → Changes requested, `review-ok` with CI passed (or unknown) → Ready to
   merge, else In review; Ready to merge sorts first. Such a PR, on no board, takes its repo's
