@@ -201,13 +201,19 @@ export const GLOSSARY = {
         term: 'Board',
         group: 'Work',
         definition:
-            'A GitHub Project board: one per repo, holding its issues in priority order with a Status of Todo, In Progress or Done. The agents take work from the top.'
+            'A GitHub Project board: one per repo, holding its issues in priority order with a Status of Backlog, Todo, In Progress or Done. The agents take work from the top.'
+    },
+    backlog: {
+        term: 'Backlog',
+        group: 'Work',
+        definition:
+            'Open items on a board whose Status is Backlog: on the board but not planned yet. Work shows them in their own group, closed until you open it. The agents only work an item labelled agent, whatever its Status.'
     },
     needs_you: {
         term: 'Needs you',
         group: 'Work',
         definition:
-            'Open issues labelled needs-owner, agent-stuck or you, and open pull requests labelled needs-owner or hold (ready to merge first): work the agents can’t finish without the owner.'
+            'Open issues labelled needs-owner, agent-stuck or you (but not you alone in Backlog), and open PRs labelled needs-owner or hold (ready to merge first): work waiting on the owner.'
     },
     pipeline_stage: {
         term: 'Pipeline stage',

@@ -14,6 +14,7 @@ test('parse_groups: nothing saved or anything malformed gives every group its de
 test('default_open: Done closed, the other groups open, an unknown group open', () => {
     assert.deepEqual(Object.keys(DEFAULT_OPEN).sort(), [...GROUP_KEYS].sort());
     assert.equal(default_open('done'), false);
+    assert.equal(default_open('backlog'), false);
     assert.equal(default_open('needs_you'), true);
     assert.equal(default_open('in_progress'), true);
     assert.equal(default_open('todo'), true);
@@ -27,6 +28,9 @@ test('group_open: a saved choice wins over the default, which can be given', () 
     // A later Done page renders Done open unless this browser closed it
     assert.equal(group_open({}, 'done', true), true);
     assert.equal(group_open({ done: false }, 'done', true), false);
+    // Backlog (#160): closed until opened, then remembered
+    assert.equal(group_open(parse_groups(null), 'backlog'), false);
+    assert.equal(group_open(parse_groups(save_group(null, 'backlog', true)), 'backlog'), true);
 });
 
 test('parse_groups: keeps known groups with a boolean, drops the rest', () => {
