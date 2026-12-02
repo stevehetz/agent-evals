@@ -70,7 +70,7 @@ reviewer they measure), on Claude Haiku 5.5 with structured outputs, about $0.00
 
 Each judge is versioned in `judges`; results keep the judge version and model, so a changed
 rubric doesn't mix with older scores. Rules in `lib/judges.mjs`; the page is
-`/evals/<project>/evals`.
+`/evals/<project>/judges`, the Judges tab (#158; `/evals/<project>/evals` redirects to it).
 
 ## The app (Next.js)
 
@@ -78,7 +78,7 @@ rubric doesn't mix with older scores. Rules in `lib/judges.mjs`; the page is
 - Nav (#49): Work (the home page, `/`) · Evals (`/evals`) · How to read this.
 - Evals pages, under `/evals`: All (every project in one sortable table) and, per project
   (`/evals/<project>`), its overview (runs, cost, pass rate), runs list and a run's trace
-  (waterfall of spans), time to signal, and evals (scores by judge over time, worst cases). A
+  (waterfall of spans), time to signal, and judges (scores by judge over time, worst cases). A
   Project menu on each switches project and keeps the tab. `/evals/replay` (#107) compares two
   replay labels (#86): per judge pass rate, checks, median cost, duration and turns, and per
   case both outcomes with what got worse.

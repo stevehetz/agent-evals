@@ -292,7 +292,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   and the slowest items; a merged PR and what followed it → its escape, and work items → the
   escape rate; a `projects` row → checked settings; milliseconds → '1 h 5 min' or
   '1.5h', re-exported by `format.ts`; a PR → a judge's prompt, its answer → a score; results
-  → the Evals page; a path → the project picker's links, projects → the All
+  → the Judges page; a path → the project picker's links, projects → the All
   table's sort; settings and a cookie → the owner's session or none) and have unit tests in
   `test/` (`npm test`, `node:test`); new pure logic gets tests too. `github.mjs`,
   `invokedb.mjs` and `anthropic.mjs` are thin clients, `collect.mjs` and `scripts/judge.mjs`
@@ -316,7 +316,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `/evals/<project>/signal` (time to signal; CI and the review run
   side by side from the PR's opening, so both are timed from it and the merge from the later;
   below it the escape rate per day or week of the merge, and the escapes with their evidence),
-  `/evals/<project>/evals` (#5: each judge's pass rate, pass rates by week of the merge, the failed judgments with their reasoning), `/evals/replay`
+  `/evals/<project>/judges` (#5, the Judges tab since #158, `/evals/<project>/evals` redirecting to it: each judge's pass rate, pass rates by week of the merge, the failed judgments with their reasoning), `/evals/replay`
   (#107, two replay labels compared, above), `/auth/login`,
   `/auth/callback` and `/auth/logout` (#38, sign in, below; the callback returns to `/`;
   `/plan`, the Agent panel's first home, redirects to `/`), `/admin` (#79, owner only, below)

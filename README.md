@@ -41,7 +41,7 @@ success rate and the median run time, then runs and cost per day by agent and a 
 agent. Cost is what the same tokens would cost on the Claude API, not a bill: the agents run
 on a Claude subscription. The other tabs are **Runs** (every run, each opening as a trace
 waterfall of its steps), **Time to signal** (from issue to merged and deployed, gap by gap,
-plus escaped defects) and **Evals** (the LLM judges' scores: pass rates, by week, and
+plus escaped defects) and **Judges** (the LLM judges' scores: pass rates, by week, and
 the failures with their reasoning).
 
 ### The Agent panel: planning work with Claude
