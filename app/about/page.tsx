@@ -23,8 +23,10 @@ export default function AboutPage() {
                         <Link href="/">Work</Link>
                     </dt>
                     <dd>
-                        Every Project board in one table, grouped into Needs you, In Progress, Todo
-                        and Done. Needs you is anything waiting on the owner: a PR held for review
+                        Every Project board in one table, grouped into Needs you, In Progress, Todo,
+                        Backlog and Done. Backlog is on a board but not planned yet (closed until
+                        you open it); the agents only work an item labelled <code>agent</code>,
+                        whatever its Status. Needs you is anything waiting on the owner: a PR held for review
                         (<code>needs-owner</code>), an agent that got stuck (<code>agent-stuck</code>)
                         or a task only a person can do (<code>you</code>).
                     </dd>

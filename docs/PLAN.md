@@ -86,7 +86,7 @@ rubric doesn't mix with older scores. Rules in `lib/judges.mjs`; the page is
   terms carry a tooltip with their definition, and `/about` (How to read this) explains the
   data and renders the glossary. Every definition lives in `lib/glossary.ts`.
 - **Work** (`/`, #30, the home page since #49, read-only but for the owner's `agent` toggle, #39): every board of the owner (one per repo) in one table
-  grouped Needs you / In Progress / Todo / Done (#36), from a copy in InvokeDB (#77,
+  grouped Needs you / In Progress / Todo / Backlog / Done (#36, #160), from a copy in InvokeDB (#77,
   `board_items` + `board_sync`, refreshed from GitHub by `lib/boards-sync.mjs` on visits and
   by the Mac mini's pinger every minute; rules in `lib/boards.mjs`), with "Updated <n>s ago",
   a Refresh button and a refresh every 15 s while the tab is visible. Each open row has its pipeline stage (#50, `lib/pipeline-stage.mjs`),

@@ -143,7 +143,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   shows the card only with nothing to show yet (`what_to_show`). Above the table `components/live-refresh.tsx` says
   "Updated <n>s ago" (when GitHub was read), has a Refresh button (`router.refresh()`) and
   refreshes by itself every 15 s while the tab is visible. Columns: closed/merged or a Status
-  naming done → Done (shown for 14 days), a Status naming progress → In Progress, else Todo.
+  naming done → Done (shown for 14 days), a Status naming progress → In Progress, an open item whose Status names backlog → Backlog (#160: on
+  the board, not planned yet), else Todo.
   Needs you: open items labelled `needs-owner`, `agent-stuck` or `you`, and open PRs labelled
   `hold` (#65). Each PR there labelled `needs-owner` or `hold` shows, in place of its stage,
   where it stands (`owner_pr_state`, from its live labels and CI): CI failed → Checks failing,
@@ -151,13 +152,13 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   merge, else In review; Ready to merge sorts first. Such a PR, on no board, takes its repo's
   home board (#143, `home_boards`: the board with most of the repo's items) for its Project
   name and board filter; a repo on no board shows its short name, under All only. The page (#36) is one
-  table grouped Needs you / In Progress / Todo / Done (an item in Needs you isn't repeated;
+  table grouped Needs you / In Progress / Todo / Backlog / Done (an item in Needs you isn't repeated;
   Done newest first, 10 a page: `?done=<n>`, Newer / Older, `page_of`, #75), labels coloured by `label_tone`.
   Each group collapses, and which are open is remembered in this browser (#132,
   `components/work-group.tsx`, its rules `lib/work-groups.mjs`: localStorage `work-groups`,
   `{ [group]: boolean }`, shared by every board; rendered open, the saved state applied on
   mount, kept through the 15 s refresh; nothing saved or no storage, each group's default,
-  #144: Done closed, the rest open, and Done open on its later pages so a pager link lands on it). It's read-only
+  #144: Done and Backlog (#160) closed, the rest open, and Done open on its later pages so a pager link lands on it). It's read-only
   (owner's call, 2026-11-29) but for one write, the owner's `agent` toggle (#39, below); this
   app is meant to become the pipeline's console.
 - **The `agent` toggle** (#39, `lib/label-toggle.mjs`, the one place for its rules; the Server
@@ -403,7 +404,8 @@ update, since the admin area refuses an admin's own account).
 
 - **A CLI session starts with `npm run status`** (#83, `scripts/status.mjs`, its formatting
   `lib/status.mjs`, pure and tested): Work's view from InvokeDB's copy of the boards (Needs
-  you, In Progress, each board's next Todo, `(queued)` when labelled `agent`; `--board <n>`,
+  you, In Progress, each board's next Todo, `(queued)` when labelled `agent`, and its Backlog
+  count; `--board <n>`,
   `--all`, `--json`), grouped by `lib/boards.mjs`'s own rules, no GitHub calls; it warns when
   the copy is over 10 min old (the pinger may be down). The boards and Work are the live
   status; the workspace handoffs (`HANDOFF.md` across projects, and each project's

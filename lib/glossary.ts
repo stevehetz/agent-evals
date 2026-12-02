@@ -201,7 +201,13 @@ export const GLOSSARY = {
         term: 'Board',
         group: 'Work',
         definition:
-            'A GitHub Project board: one per repo, holding its issues in priority order with a Status of Todo, In Progress or Done. The agents take work from the top.'
+            'A GitHub Project board: one per repo, holding its issues in priority order with a Status of Backlog, Todo, In Progress or Done. The agents take work from the top.'
+    },
+    backlog: {
+        term: 'Backlog',
+        group: 'Work',
+        definition:
+            'Open items on a board whose Status is Backlog: on the board but not planned yet. Work shows them in their own group, closed until you open it. The agents only work an item labelled agent, whatever its Status.'
     },
     needs_you: {
         term: 'Needs you',

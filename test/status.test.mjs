@@ -53,6 +53,8 @@ test('status_view groups as Work does and marks queued Todo items', () => {
         item({ title: 'Stuck and doing', status: 'In Progress', labels: 'agent-stuck' }),
         ...Array.from({ length: 7 }, (_, i) => item({ title: `Todo ${i}`, labels: i === 0 ? 'agent, bug' : null })),
         item({ title: 'Shipped', state: 'closed', closed_at: '2026-11-28T00:00:00.000Z' }),
+        item({ title: 'Someday', status: 'Backlog' }),
+        item({ title: 'Someday too', status: 'Backlog' }),
         item({ board: 3, board_title: 'invokedb', repo: 'stevehetzl/invokedb', title: 'Other' }),
         item({
             board: null,
@@ -72,12 +74,14 @@ test('status_view groups as Work does and marks queued Todo items', () => {
     assert.equal(s.needs_you[0].owner_pr_state, 'Ready to merge');
     assert.deepEqual(s.in_progress.map(i => i.title), ['Doing']);
     assert.deepEqual(
-        s.todo.map(b => [b.board, b.count, b.queued, b.items.length, b.hidden]),
+        s.todo.map(b => [b.board, b.count, b.queued, b.items.length, b.hidden, b.backlog]),
         [
-            [2, 7, 1, 5, 2],
-            [3, 1, 0, 1, 0]
+            [2, 7, 1, 5, 2, 2],
+            [3, 1, 0, 1, 0, 0]
         ]
     );
+    // Backlog items are counted, not listed among the Todo ones
+    assert.ok(!s.todo[0].items.some(i => i.title.startsWith('Someday')));
     assert.equal(s.todo[0].items[0].queued, true);
     assert.deepEqual(s.todo[0].items[0].labels, ['agent', 'bug']);
 
@@ -114,7 +118,8 @@ test('format_status prints the age, the warning and each section', () => {
         item({ number: 1, title: 'Ask me', labels: 'you' }),
         item({ number: 2, title: 'Doing', status: 'In Progress' }),
         item({ number: 3, title: 'Next', labels: 'agent' }),
-        item({ number: 4, title: 'Later' })
+        item({ number: 4, title: 'Later' }),
+        item({ number: 5, title: 'Someday', status: 'Backlog' })
     ];
     const text = format_status(status_view(rows, { fetched_at: NOW - 40_000 }, { now: NOW, todo_shown: 1 }));
     assert.match(text, /^Boards as of 40s ago \(2026-11-29T11:59:20\.000Z\)/);
@@ -123,8 +128,9 @@ test('format_status prints the age, the warning and each section', () => {
     assert.match(text, /In Progress \(1\)\n {2}stevehetzl\/agent-console#2 Doing/);
     assert.match(
         text,
-        /Todo · agent-console \(board 2: 2, 1 queued\)\n {2}stevehetzl\/agent-console#3 Next \[agent\] {2}\(queued\)\n {2}… 1 more \(--all\)/
+        /Todo · agent-console \(board 2: 2, 1 queued\)\n {2}stevehetzl\/agent-console#3 Next \[agent\] {2}\(queued\)\n {2}… 1 more \(--all\)\n {2}Backlog: 1/
     );
+    assert.doesNotMatch(text, /Someday/);
 
     const old = format_status(status_view(rows, { fetched_at: NOW - 3600_000, error: 'HTTP 502' }, { now: NOW }));
     assert.match(old, /Warning: the copy is over 10 min old; the pinger may be down\./);

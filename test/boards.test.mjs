@@ -176,7 +176,12 @@ test('column_of: closed is Done whatever the Status; Status decides the rest', (
     assert.equal(column_of(row({ status: 'In Progress' })), 'in_progress');
     assert.equal(column_of(row({ status: 'In review' })), 'in_progress');
     assert.equal(column_of(row({ status: 'Todo' })), 'todo');
-    assert.equal(column_of(row({ status: 'Backlog' })), 'todo');
+    assert.equal(column_of(row({ status: 'Backlog' })), 'backlog');
+    assert.equal(column_of(row({ status: 'backlog' })), 'backlog');
+    assert.equal(column_of(row({ status: '🧊 Backlog' })), 'backlog');
+    // A closed or merged Backlog item is Done
+    assert.equal(column_of(row({ state: 'closed', status: 'Backlog' })), 'done');
+    assert.equal(column_of(row({ state: 'merged', status: 'Backlog' })), 'done');
     assert.equal(column_of(row({ status: null })), 'todo');
 });
 
@@ -280,7 +285,7 @@ test('work_view groups each board into columns, in board order, Done newest firs
     assert.deepEqual(evals.columns.done.map(r => r.item_id), ['e', 'd']);
     assert.equal(evals.older_done, 1);
     assert.deepEqual(evals.repos, ['stevehetzl/agent-console']);
-    assert.deepEqual(v.counts, { todo: 3, in_progress: 1, done: 2 });
+    assert.deepEqual(v.counts, { todo: 3, in_progress: 1, backlog: 0, done: 2 });
     assert.deepEqual(v.all_boards, [
         { board: 1, title: 'InvokeDB' },
         { board: 2, title: 'agent-console' }
@@ -401,7 +406,7 @@ test("pr_of: an issue's linked PR, a PR item itself, none for a draft", () => {
     assert.equal(pr_of(row({ kind: 'draft', repo: null, number: null })), null);
 });
 
-test('work_groups: Needs you first and not repeated, then In Progress, Todo, Done', () => {
+test('work_groups: Needs you first and not repeated, then In Progress, Todo, Backlog, Done', () => {
     const invokedb = { board: 1, board_title: 'InvokeDB', repo: 'stevehetzl/invokedb' };
     const rows = [
         row({ item_id: 'b2', position: 1, number: 21 }),
@@ -417,25 +422,30 @@ test('work_groups: Needs you first and not repeated, then In Progress, Todo, Don
         row({ item_id: 'prog', position: 3, number: 23, status: 'In Progress' }),
         row({ ...invokedb, item_id: 'i1', position: 5, number: 1 }),
         row({ ...invokedb, item_id: 'i0', position: 4, number: 2, labels: 'you' }),
+        row({ item_id: 'bl1', position: 7, number: 40, status: 'Backlog' }),
+        row({ item_id: 'bl0', position: 6, number: 41, status: 'Backlog' }),
+        row({ ...invokedb, item_id: 'bl2', position: 8, number: 42, status: 'Backlog' }),
+        row({ item_id: 'blyou', position: 9, number: 43, status: 'Backlog', labels: 'needs-owner' }),
         row({ item_id: 'd1', number: 30, state: 'closed', closed_at: '2026-11-27T00:00:00Z' }),
         row({ ...invokedb, item_id: 'd2', number: 31, state: 'closed', closed_at: '2026-11-28T00:00:00Z' })
     ];
     const groups = work_groups(work_view(rows, { now: NOW }));
     assert.deepEqual(
         groups.map(g => g.key),
-        ['needs_you', 'in_progress', 'todo', 'done']
+        ['needs_you', 'in_progress', 'todo', 'backlog', 'done']
     );
     const ids = Object.fromEntries(groups.map(g => [g.key, g.rows.map(r => r.item_id)]));
-    assert.deepEqual(ids.needs_you, ['stuck', 'i0']);
+    assert.deepEqual(ids.needs_you, ['stuck', 'i0', 'blyou']);
     // Not repeated in their status groups
     assert.deepEqual(ids.in_progress, ['prog']);
-    // By board, then board order
+    // By board, then board order; Backlog items aren't in Todo
     assert.deepEqual(ids.todo, ['i1', 'b0', 'b2']);
+    assert.deepEqual(ids.backlog, ['bl2', 'bl0', 'bl1']);
     // Newest first across boards
     assert.deepEqual(ids.done, ['d2', 'd1']);
     assert.deepEqual(
         groups.map(g => g.count),
-        [2, 1, 3, 2]
+        [3, 1, 3, 3, 2]
     );
     assert.ok(groups.every(g => g.hidden === 0));
 });
@@ -484,16 +494,18 @@ test('work_groups: Done pages through 10 at a time, newest first', () => {
     assert.equal(old.page.page, 1);
 });
 
-test("board_summaries: each board's Todo, In Progress and Done", () => {
+test("board_summaries: each board's Todo, In Progress, Backlog and Done", () => {
     const rows = [
         row({ item_id: 'a' }),
         row({ item_id: 'b', status: 'In Progress' }),
         row({ item_id: 'c', state: 'closed', closed_at: '2026-11-28T00:00:00Z' }),
-        row({ item_id: 'd', board: 1, board_title: 'InvokeDB' })
+        row({ item_id: 'd', board: 1, board_title: 'InvokeDB' }),
+        row({ item_id: 'e', status: 'Backlog' }),
+        row({ item_id: 'f', status: 'Backlog' })
     ];
     assert.deepEqual(board_summaries(work_view(rows, { now: NOW })), [
-        { board: 1, title: 'InvokeDB', todo: 1, in_progress: 0, done: 0 },
-        { board: 2, title: 'agent-console', todo: 1, in_progress: 1, done: 1 }
+        { board: 1, title: 'InvokeDB', todo: 1, in_progress: 0, backlog: 0, done: 0 },
+        { board: 2, title: 'agent-console', todo: 1, in_progress: 1, backlog: 2, done: 1 }
     ]);
 });
 test('diff_rows inserts new items, updates only changed fields and deletes removed ones', () => {

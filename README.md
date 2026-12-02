@@ -28,7 +28,7 @@ a working showcase of the product it measures. (Called agent-evals until 2026-11
 The home page. **Running now** lists the agent runs going this minute (here, the review of
 #91). Below it, every repo's project board in one table: **Needs you** first (PRs held for the
 owner, each with its state, such as Ready to merge or Changes requested, and issues labelled
-for a person), then In Progress, Todo and Done. Each row shows its **pipeline stage**
+for a person), then In Progress, Todo, Backlog (collapsed until opened) and Done. Each row shows its **pipeline stage**
 (Queued, Implementing, In review, Waiting on owner…), its labels and its PR. It's read from a
 copy of the boards kept in InvokeDB and refreshed every minute, so it loads fast.
 

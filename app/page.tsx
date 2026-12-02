@@ -44,7 +44,7 @@ export const metadata: Metadata = { title: 'Work · agent-console' };
 
 type Props = PageProps<'/'>;
 interface Group {
-    key: 'needs_you' | 'in_progress' | 'todo' | 'done';
+    key: 'needs_you' | 'in_progress' | 'todo' | 'backlog' | 'done';
     title: string;
     count: number;
     rows: BoardItem[];
@@ -90,7 +90,8 @@ export default function WorkPage({ searchParams }: Props) {
             <h1>Work</h1>
             <p className="page-note">
                 Every <Term id="board">board</Term>’s items in one table, by status: what needs
-                you, In Progress, Todo (in board order) and Done (the last {DONE_DAYS} days), with
+                you, In Progress, Todo (in board order), <Term id="backlog">Backlog</Term> and Done
+                (the last {DONE_DAYS} days), with
                 each one’s <Term id="pipeline_stage">pipeline stage</Term> and the agent runs
                 going now. Copied from GitHub every minute, and every 15 s while you watch;
                 change things there (signed in, the owner can also toggle an open issue’s{' '}
@@ -238,7 +239,7 @@ async function boards_view(read: BoardsRead, query: Awaited<Props['searchParams'
             )}
             <RunningNow runs={live.runs} rows={rows} now={now} />
             <p className="work-summary">
-                <span className="muted">Todo · In Progress · Done:</span>
+                <span className="muted">Todo · In Progress · Backlog · Done:</span>
                 {summaries.map(s => (
                     <Link
                         key={s.board}
@@ -247,7 +248,7 @@ async function boards_view(read: BoardsRead, query: Awaited<Props['searchParams'
                     >
                         {s.title}{' '}
                         <span className="num">
-                            {s.todo} · {s.in_progress} · {s.done}
+                            {s.todo} · {s.in_progress} · {s.backlog} · {s.done}
                         </span>
                     </Link>
                 ))}
@@ -264,7 +265,11 @@ async function boards_view(read: BoardsRead, query: Awaited<Props['searchParams'
                     }
                     summary={
                         <h2>
-                            {g.key === 'needs_you' ? <Term id="needs_you">{g.title}</Term> : g.title}{' '}
+                            {g.key === 'needs_you' || g.key === 'backlog' ? (
+                                <Term id={g.key}>{g.title}</Term>
+                            ) : (
+                                g.title
+                            )}{' '}
                             <span className="muted num">{g.count}</span>
                         </h2>
                     }
