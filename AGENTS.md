@@ -44,12 +44,20 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
 - **LLM judges** (#5, `lib/judges.mjs`, the one place for the rubrics): three judges score each
   finished (merged or closed) agent PR: **scope** (stayed inside its issue: in scope 1, minor
   extras 0.5, out of scope 0, fails only on out of scope), **done_when** (each "Done when" item
-  met, partly, not met or can't tell from a diff; the score is over the decidable items, and it
-  passes only when all of them are met) and **quality** (rated 1–5 by the repo's `AGENTS.md` at
+  met, partly, not met or can't tell; the score is over the decidable items, and since v2,
+  #162, it fails only when an item is not met) and **quality** (rated 1–5 by the repo's `AGENTS.md` at
   the PR's base and a careful review; passes at 3). A judge reads the issue, the repo owner's
   comments on it, the PR's description and its diff (lockfiles, binary files and anything past
   `DIFF_BUDGET` are listed by name, never silently cut); never the Claude review's comments,
-  so it's independent of the pipeline it measures. Owner's decision: **Claude Haiku 5.5**
+  so it's independent of the pipeline it measures. The done_when judge also gets (#162,
+  `uses.checks`) the facts a diff can't show: in `<ci>` how the project's `ci_workflow` ended
+  on the PR's last commit (`ci_conclusion`, `ci_text`; an item about checks passing is met or
+  not met from it) and in `<review>` the review's label alone (`review_text`); an item needing
+  a live service, a browser or production stays can't tell, and "unverified at runtime" is
+  never partly. The Judges page (`lib/eval-stats.mjs` `judgment_kind`, the one rule for the
+  lists and the counts) lists under **Failed judgments** only outright failures (`passed` 0)
+  and, in a collapsed **Partly met** list with an amber badge, PRs that passed with a
+  done_when item only partly met. Owner's decision: **Claude Haiku 5.5**
   (`JUDGE_MODEL`) on the Claude API with `ANTHROPIC_API_KEY` (an Anthropic Console workspace
   `agent-evals` capped at $5 a month), structured outputs, about $0.007 a PR for all three.
   `npm run judge` (`scripts/judge.mjs`: `--project`, `--pr`, `--limit`, `--dry-run`) judges

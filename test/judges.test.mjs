@@ -5,6 +5,7 @@ import {
     JUDGES,
     JUDGE_BY_NAME,
     cannot_judge,
+    ci_conclusion,
     clip,
     cost_usd,
     diff_text,
@@ -16,6 +17,7 @@ import {
     replay_result_id,
     result_id,
     result_row,
+    system_prompt,
     user_prompt
 } from '../lib/judges.mjs';
 
@@ -87,6 +89,52 @@ test('user_prompt carries what each judge uses', () => {
     assert.match(user_prompt(quality, SUBJECT), /<agents_md>\n# Rules/);
 });
 
+test('only the Done-when judge gets the CI result and the review verdict (#162)', () => {
+    const subject = {
+        ...SUBJECT,
+        ci: { workflow: 'ci', sha: 'abcdef1234567', conclusion: 'success' },
+        review: 'review-ok'
+    };
+    const p = user_prompt(done_when, subject);
+    assert.match(p, /<ci>\nThe CI workflow "ci" on the pull request's last commit \(abcdef1\) passed\.\n<\/ci>/);
+    assert.match(p, /<review>\nreview-ok: /);
+    // the facts come before the diff
+    assert.ok(p.indexOf('<ci>') < p.indexOf('<diff>'));
+    for (const j of [scope, quality]) assert.doesNotMatch(user_prompt(j, subject), /<ci>|<review>/);
+    assert.match(user_prompt(done_when, { ...subject, ci: { ...subject.ci, conclusion: 'failure' } }), /\) failed\./);
+    assert.match(user_prompt(done_when, { ...subject, ci: { ...subject.ci, conclusion: null } }), /no finished result/);
+    assert.match(user_prompt(done_when, SUBJECT), /<ci>\nNo CI result: no CI workflow/);
+    assert.match(user_prompt(done_when, SUBJECT), /<review>\nNo review verdict/);
+    assert.match(user_prompt(done_when, { ...subject, review: 'review-changes' }), /<review>\nreview-changes: /);
+});
+
+test('the Done-when rubric says how to use the CI result, and its version moved on (#162)', () => {
+    assert.equal(done_when.version, 2);
+    const s = system_prompt(done_when);
+    assert.match(s, /met when <ci> says they passed, not_met when it says they failed/);
+    assert.match(s, /Never use partly because something is unverified at runtime/);
+    assert.match(s, /live service, a browser or production/);
+    assert.doesNotMatch(system_prompt(scope), /<ci>/);
+});
+
+test('ci_conclusion: the newest finished run with a verdict on the commit', () => {
+    const run = (head_sha, conclusion, created_at, status = 'completed') => ({ head_sha, conclusion, created_at, status });
+    const runs = [
+        run('a', 'failure', '2026-12-01T10:00:00Z'),
+        run('a', 'success', '2026-12-01T11:00:00Z'),
+        run('a', 'cancelled', '2026-12-01T12:00:00Z'),
+        run('a', null, '2026-12-01T13:00:00Z', 'in_progress'),
+        run('b', 'failure', '2026-12-01T14:00:00Z')
+    ];
+    assert.equal(ci_conclusion(runs, 'a'), 'success');
+    assert.equal(ci_conclusion(runs, 'b'), 'failure');
+    assert.equal(ci_conclusion([run('c', 'timed_out', '2026-12-01T10:00:00Z')], 'c'), 'failure');
+    assert.equal(ci_conclusion([run('c', 'skipped', '2026-12-01T10:00:00Z')], 'c'), null);
+    assert.equal(ci_conclusion([run('c', 'toString', '2026-12-01T10:00:00Z')], 'c'), null);
+    assert.equal(ci_conclusion(runs, 'z'), null);
+    assert.equal(ci_conclusion(null, 'a'), null);
+});
+
 test('cannot_judge without an issue or a checklist', () => {
     assert.equal(cannot_judge(scope, SUBJECT), null);
     assert.match(cannot_judge(scope, { ...SUBJECT, issue: null }), /no issue/);
@@ -117,9 +165,12 @@ test('read_answer scores done_when over the items it could decide', () => {
     const three = { ...SUBJECT, done_when: ['a', 'b', 'c'] };
     const r = read_answer(done_when, answer(['met', 'partly', 'cannot_tell']), three);
     assert.equal(r.score, 0.75);
-    assert.equal(r.passed, false);
+    // #162: partly lowers the score but isn't a failure; an item not met is
+    assert.equal(r.passed, true);
     assert.equal(r.details.items[1].text, 'b');
     assert.equal(read_answer(done_when, answer(['met', 'met', 'cannot_tell']), three).passed, true);
+    const not_met = read_answer(done_when, answer(['met', 'partly', 'not_met']), three);
+    assert.deepEqual([not_met.score, not_met.passed], [0.5, false]);
     const none = read_answer(done_when, answer(['cannot_tell', 'cannot_tell', 'cannot_tell']), three);
     assert.deepEqual([none.score, none.passed], [null, null]);
     assert.throws(() => read_answer(done_when, answer(['met', 'met']), three), /2 of 3 items/);
@@ -222,7 +273,7 @@ test('a replayed case\'s results are keyed by its label and case, not its PR (#1
     });
     assert.deepEqual(
         [row.result_id, row.subject, row.replay_label, row.case_id, row.pr, row.project],
-        [`replay:base:${CASE}:done_when:v1`, `replay:base:${CASE}`, 'base', CASE, 9, 'replay']
+        [`replay:base:${CASE}:done_when:v${done_when.version}`, `replay:base:${CASE}`, 'base', CASE, 9, 'replay']
     );
     // a real PR's row has no replay columns
     const real = result_row({ project: 'p', pr: 9, item: { pr: 9 }, judge: scope, judged: { reasoning: 'r' }, model: null, cost: 0, at: 'x' });

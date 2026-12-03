@@ -20,6 +20,7 @@ import {
     JUDGES,
     JUDGE_MODEL,
     cannot_judge,
+    ci_conclusion,
     cost_usd,
     diff_text,
     done_when_items,
@@ -31,7 +32,7 @@ import {
     user_prompt
 } from '../lib/judges.mjs';
 import { active_projects, is_replay_project } from '../lib/projects.mjs';
-import { strip_marker } from '../lib/replay.mjs';
+import { review_verdict, strip_marker } from '../lib/replay.mjs';
 import { TABLE } from '../lib/schema.mjs';
 
 const env_file = fileURLToPath(new URL('../.env.local', import.meta.url));
@@ -239,6 +240,18 @@ async function load_subject(project, item, judges) {
         if (res.ok) agents_md = await res.text();
         else if (res.status !== 404) throw new Error(`AGENTS.md: HTTP ${res.status}`);
     }
+    // The Done-when judge (#162): how CI ended on the PR's last commit, and the review's label
+    let ci = null;
+    if (judges.some(j => j.uses.checks) && project.ci_workflow) {
+        const sha = pr.head.sha;
+        const runs = await gh
+            .list(
+                `/repos/${repo}/actions/workflows/${project.ci_workflow}.yml/runs?head_sha=${sha}`,
+                'workflow_runs'
+            )
+            .catch(e => (/HTTP 404/.test(e.message) ? [] : Promise.reject(e)));
+        ci = { workflow: project.ci_workflow, sha, conclusion: ci_conclusion(runs, sha) };
+    }
     return {
         repo,
         pr: { number: pr.number, title: pr.title, body: pr.body ?? '' },
@@ -246,7 +259,9 @@ async function load_subject(project, item, judges) {
         owner_comments,
         diff: diff_text(files),
         agents_md,
-        done_when: issue ? done_when_items(issue.body) : []
+        done_when: issue ? done_when_items(issue.body) : [],
+        ci,
+        review: review_verdict(pr.labels ?? [])
     };
 }
 

@@ -66,6 +66,7 @@ async function Judges({ params }: { params: Props['params'] }) {
                                     <Term id="pass_rate">{`${j.passed} of ${j.decided} passed`}</Term>{' '}
                                     · mean <Term id="score">score</Term>{' '}
                                     {j.mean_score === null ? '–' : j.mean_score.toFixed(2)}
+                                    {j.partly ? ` · ${j.partly} of them partly met` : ''}
                                     {j.no_score ? ` · ${j.no_score} not scored` : ''}
                                 </div>
                             </div>
@@ -114,38 +115,69 @@ async function Judges({ params }: { params: Props['params'] }) {
                     <section className="card">
                         <h2>Failed judgments</h2>
                         <p className="card-note">
-                            The lowest scores first, with the judge’s reasoning. Open one for the
-                            details it found.
+                            PRs a judge failed outright: a “Done when” item not met, out of
+                            scope, or code quality below 3. The lowest scores first, with the
+                            judge’s reasoning. Open one for the details it found.
                         </p>
                         {s.failed.length === 0 ? (
                             <p className="empty">No PR failed a judge.</p>
                         ) : (
-                            <ul className="judgments">
-                                {s.failed.map(f => (
-                                    <li key={`${f.pr}-${f.judge}`}>
-                                        <div className="judgment-head">
-                                            <a href={`${repo}/pull/${f.pr}`}>#{f.pr}</a>
-                                            {f.issue ? (
-                                                <span className="muted">
-                                                    {' '}
-                                                    for <a href={`${repo}/issues/${f.issue}`}>#{f.issue}</a>
-                                                </span>
-                                            ) : null}
-                                            <span className="badge fail">{f.label}</span>
-                                            <span className="muted num">
-                                                score {f.score === null ? '–' : f.score.toFixed(2)}
-                                            </span>
-                                        </div>
-                                        <p>{f.reasoning}</p>
-                                        <Details judge={f.judge} details={f.details} />
-                                    </li>
-                                ))}
-                            </ul>
+                            <Judgments list={s.failed} repo={repo} tone="fail" />
                         )}
                     </section>
+
+                    {s.partly.length ? (
+                        <details className="card judgments-group">
+                            <summary>
+                                <h2>Partly met ({s.partly.length})</h2>
+                            </summary>
+                            <p className="card-note">
+                                PRs that passed with a “Done when” item only partly met: not
+                                failures, but gaps worth a look. The lowest scores first.
+                            </p>
+                            <Judgments list={s.partly} repo={repo} tone="partly" />
+                        </details>
+                    ) : null}
                 </>
             )}
         </>
+    );
+}
+
+type Judgment = {
+    pr: number;
+    issue: number | null;
+    judge: string;
+    label: string;
+    score: number | null;
+    reasoning: string;
+    details: Detail | null;
+};
+
+/** A list of judgments, each with its PR, issue, judge (badge in `tone`), score and reasoning. */
+function Judgments({ list, repo, tone }: { list: Judgment[]; repo: string; tone: 'fail' | 'partly' }) {
+    return (
+        <ul className="judgments">
+            {list.map(f => (
+                <li key={`${f.pr}-${f.judge}`}>
+                    <div className="judgment-head">
+                        <a href={`${repo}/pull/${f.pr}`}>#{f.pr}</a>
+                        {f.issue ? (
+                            <span className="muted">
+                                {' '}
+                                for <a href={`${repo}/issues/${f.issue}`}>#{f.issue}</a>
+                            </span>
+                        ) : null}
+                        <span className={`badge ${tone}`}>{f.label}</span>
+                        <span className="muted num">
+                            score {f.score === null ? '–' : f.score.toFixed(2)}
+                        </span>
+                    </div>
+                    <p>{f.reasoning}</p>
+                    <Details judge={f.judge} details={f.details} />
+                </li>
+            ))}
+        </ul>
     );
 }
 
