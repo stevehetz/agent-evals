@@ -183,7 +183,8 @@ export const GLOSSARY = {
     pass_rate: {
         term: 'Pass rate',
         group: 'Evals',
-        definition: 'The share of judged PRs a judge passed, over those it could score.'
+        definition:
+            'The share of judged PRs a judge passed, over those it could score. A PR with a “Done when” item only partly met passes (listed under Partly met); one not met fails.'
     },
     replay_label: {
         term: 'Replay label',

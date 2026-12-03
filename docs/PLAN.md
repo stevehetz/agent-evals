@@ -64,7 +64,10 @@ reviewer they measure), on Claude Haiku 5.5 with structured outputs, about $0.00
 
 - **Scope:** did the PR stay inside its issue? (in scope, minor extras, out of scope)
 - **Done when met:** each checklist item met, partly, not met or can't tell, with a quote from
-  the diff.
+  the diff. Since v2 (#162) it also gets the CI result on the PR's last commit and the review's
+  verdict label (facts a diff can't show: an item about checks passing is decided from CI), and
+  fails only on an item not met; a PR whose only gaps are partly-met items passes and the page
+  lists it under a collapsed "Partly met", apart from "Failed judgments".
 - **Code quality:** rated 1–5 by the repo's `AGENTS.md` and a careful review: tests for new
   pure logic, conventions, obvious bugs.
 

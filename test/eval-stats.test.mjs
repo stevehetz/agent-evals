@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { current_results, eval_summary, parse_details } from '../lib/eval-stats.mjs';
+import { current_results, eval_summary, judgment_kind, parse_details } from '../lib/eval-stats.mjs';
 
 const JUDGES = [
     { judge: 'scope', version: 2, label: 'Scope', question: 'q1' },
@@ -65,6 +65,38 @@ test('eval_summary: per judge, by week, the failures and the cost', () => {
     assert.deepEqual(s.failed[0].details, { verdict: 'out_of_scope' });
     assert.equal(s.prs, 3);
     assert.equal(Math.round(s.cost_usd * 100) / 100, 0.06);
+});
+
+test('a Done-when PR with only partly-met gaps is listed apart from the failures, and the counts match (#162)', () => {
+    const judges = [{ judge: 'done_when', version: 2, label: 'Done when', question: 'q' }];
+    const items = v => JSON.stringify({ items: v.map(verdict => ({ text: 't', verdict, evidence: '' })) });
+    const dw = (pr, passed, score, verdicts) => ({
+        pr,
+        judge: 'done_when',
+        judge_version: 2,
+        passed,
+        score,
+        reasoning: 'r',
+        details: items(verdicts)
+    });
+    const results = [
+        dw(14, 1, 0.83, ['met', 'met', 'partly', 'cannot_tell']),
+        dw(16, 1, 0.75, ['met', 'partly']),
+        dw(17, 0, 0.5, ['met', 'not_met']),
+        dw(18, 1, 1, ['met', 'cannot_tell']),
+        dw(19, null, null, ['cannot_tell'])
+    ];
+    const s = eval_summary(results, [], { judges });
+    assert.deepEqual(s.failed.map(f => f.pr), [17]);
+    assert.deepEqual(s.partly.map(f => f.pr), [16, 14]); // lowest score first
+    const [j] = s.per_judge;
+    assert.deepEqual([j.decided, j.passed, j.failed, j.partly, j.pass_rate], [4, 3, 1, 2, 0.75]);
+    assert.equal(j.failed, s.failed.length);
+    assert.equal(j.partly, s.partly.length);
+    assert.deepEqual(results.map(judgment_kind), ['partly', 'partly', 'failed', 'passed', null]);
+    // other judges' passes are plain passes, and a failure stays one whatever its details
+    assert.equal(judgment_kind({ passed: 1, details: '{"verdict":"minor_extras"}' }), 'passed');
+    assert.equal(judgment_kind({ passed: 0, details: items(['partly']) }), 'failed');
 });
 
 test('parse_details reads JSON and shrugs at anything else', () => {

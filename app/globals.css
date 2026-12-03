@@ -758,6 +758,17 @@ h1.page-title {
 .badge.minor::before {
     background: var(--warning);
 }
+/* (#162) Partly met judgments: a card that opens */
+.judgments-group summary {
+    cursor: pointer;
+}
+.judgments-group summary h2 {
+    display: inline;
+    margin: 0;
+}
+.judgments-group[open] summary {
+    margin-bottom: 8px;
+}
 .judgments {
     list-style: none;
     padding: 0;
