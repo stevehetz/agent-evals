@@ -151,7 +151,8 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   shows the card only with nothing to show yet (`what_to_show`). Above the table `components/live-refresh.tsx` says
   "Updated <n>s ago" (when GitHub was read), has a Refresh button (`router.refresh()`) and
   refreshes by itself every 15 s while the tab is visible. Columns: closed/merged or a Status
-  naming done → Done (shown for 14 days), a Status naming progress → In Progress, an open item whose Status names backlog → Backlog (#160: on
+  naming done → Done (shown for 14 days; a board with none in 14 days shows its last
+  `QUIET_DONE_SHOWN`, 10, marked `older`, #166), a Status naming progress → In Progress, an open item whose Status names backlog → Backlog (#160: on
   the board, not planned yet), else Todo.
   Needs you: open items labelled `needs-owner`, `agent-stuck` or `you`, and open PRs labelled
   `hold` (#65); Backlog outranks `you` (#160: a Backlog issue labelled only `you` stays in
@@ -321,7 +322,12 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `components/agent-panel.tsx`, its geometry `lib/agent-panel.mjs`, the chat
   `components/agent-chat.tsx` (its rules `lib/agent-chat.mjs`, #80); the browser streams from the bridge at `NEXT_PUBLIC_BRIDGE_URL`,
   never the server; see `bridge/README.md`. `/evals` is Evals' All (every project in one table: runs, cost,
-  success, last run over 30 days, sortable by `?sort=&dir=`); `/evals/<project>` (overview,
+  success, last run over 30 days, sortable by `?sort=&dir=`). **Quiet projects** (#166,
+  `activity_window` and `quiet_note` in `lib/stats.mjs`, the one place for the rule): a
+  project with no run in the chosen range (All's 30 days, the overview's and time to signal's
+  7/30/90) shows that range up to the end of its last run's UTC day instead of now, and says
+  so ("No agent runs since Dec 23; showing the 30 days before then."); All marks the row
+  quiet; a project with a run in the range, or the range "All" (every run), is unchanged. `/evals/<project>` (overview,
   with the project's description), `/evals/<project>/runs`, `/evals/<project>/runs/<run_id>`,
   `/evals/<project>/signal` (time to signal; CI and the review run
   side by side from the PR's opening, so both are timed from it and the merge from the later;

@@ -6,6 +6,7 @@ import { Term } from '@/components/term';
 import {
     board_summaries,
     DONE_DAYS,
+    QUIET_DONE_SHOWN,
     finished_at,
     label_badges,
     labels_of,
@@ -91,7 +92,8 @@ export default function WorkPage({ searchParams }: Props) {
             <p className="page-note">
                 Every <Term id="board">board</Term>’s items in one table, by status: what needs
                 you, In Progress, Todo (in board order), <Term id="backlog">Backlog</Term> and Done
-                (the last {DONE_DAYS} days), with
+                (the last {DONE_DAYS} days, or a quiet board’s last {QUIET_DONE_SHOWN}, marked
+                older), with
                 each one’s <Term id="pipeline_stage">pipeline stage</Term> and the agent runs
                 going now. Copied from GitHub every minute, and every 15 s while you watch;
                 change things there (signed in, the owner can also toggle an open issue’s{' '}
@@ -478,6 +480,14 @@ function Row({
             <td className="c-pr wide">{pr_link}</td>
             <td className="c-updated wide muted">
                 <time dateTime={iso}>{relative_time(when, now)}</time>
+                {done && item.older && (
+                    <span
+                        className="flag"
+                        title={`Its board has nothing done in the last ${DONE_DAYS} days, so it shows its last done items`}
+                    >
+                        older
+                    </span>
+                )}
             </td>
         </tr>
     );
