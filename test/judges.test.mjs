@@ -18,8 +18,19 @@ import {
     result_id,
     result_row,
     system_prompt,
-    user_prompt
+    user_prompt,
+    judge_row
 } from '../lib/judges.mjs';
+
+test('every judge row fits an InvokeDB cell, even a rubric longer than one (#173)', () => {
+    for (const j of JUDGES) {
+        const row = judge_row(j);
+        assert.ok(row.rubric.length <= CELL_MAX, `${j.judge} v${j.version}`);
+        assert.equal(row.rubric.slice(0, 200), system_prompt(j).slice(0, 200));
+    }
+    const long = JUDGES.find(j => system_prompt(j).length > CELL_MAX);
+    if (long) assert.ok(judge_row(long).rubric.endsWith('…'));
+});
 
 const scope = JUDGE_BY_NAME.scope;
 const done_when = JUDGE_BY_NAME.done_when;
