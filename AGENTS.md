@@ -55,9 +55,15 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   not met from it) and in `<review>` the review's label alone (`review_text`); an item needing
   a live service, a browser or production stays can't tell, and "unverified at runtime" is
   never partly. The Judges page (`lib/eval-stats.mjs` `judgment_kind`, the one rule for the
-  lists and the counts) lists under **Failed judgments** only outright failures (`passed` 0)
-  and, in a collapsed **Partly met** list with an amber badge, PRs that passed with a
-  done_when item only partly met. Owner's decision: **Claude Haiku 5.5**
+  list and the counts) calls a judgment **failed** only on an outright failure (`passed` 0),
+  **partly met** (amber badge) when it passed with a done_when item only partly met, else
+  **passed**. Its one **Judgments** list (#168, `judgments_query`, `judgments_view`,
+  `judgments_search`) shows every judgment of the current versions, filtered by links that
+  set the URL (`?outcome=all|failed|partly|passed&judge=<judge>&sort=newest|lowest&page=<n>`,
+  defaults left out), each option with its count (an outcome's under the chosen judge, a
+  judge's under the chosen outcome; unscored ones only under All), newest merge first, 50 a
+  page (`JUDGMENTS_SHOWN`); each tile's "N of M passed" links to its judge, "N failed" to its
+  failures. Owner's decision: **Claude Haiku 5.5**
   (`JUDGE_MODEL`) on the Claude API with `ANTHROPIC_API_KEY` (an Anthropic Console workspace
   `agent-evals` capped at $5 a month), structured outputs, about $0.007 a PR for all three.
   `npm run judge` (`scripts/judge.mjs`: `--project`, `--pr`, `--limit`, `--dry-run`) judges
@@ -332,7 +338,7 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   `/evals/<project>/signal` (time to signal; CI and the review run
   side by side from the PR's opening, so both are timed from it and the merge from the later;
   below it the escape rate per day or week of the merge, and the escapes with their evidence),
-  `/evals/<project>/judges` (#5, the Judges tab since #158, `/evals/<project>/evals` redirecting to it: each judge's pass rate, pass rates by week of the merge, the failed judgments with their reasoning), `/evals/replay`
+  `/evals/<project>/judges` (#5, the Judges tab since #158, `/evals/<project>/evals` redirecting to it: each judge's pass rate, pass rates by week of the merge, every judgment with its reasoning, filtered by outcome and judge, #168), `/evals/replay`
   (#107, two replay labels compared, above), `/auth/login`,
   `/auth/callback` and `/auth/logout` (#38, sign in, below; the callback returns to `/`;
   `/plan`, the Agent panel's first home, redirects to `/`), `/admin` (#79, owner only, below)
