@@ -140,7 +140,7 @@ export const GLOSSARY = {
         term: 'Escaped defect',
         group: 'Escaped defects',
         definition:
-            'A merged agent PR that needed fixing within 7 days of its merge: a bug fix, repair or security PR changed its files, a PR reverted it, or its issue was reopened.'
+            'A merged agent PR that needed fixing within 7 days of its merge: a bug fix, repair or security PR named it or changed lines it added (a shared file isn’t enough), a PR reverted it, or its issue was reopened.'
     },
     escape_rate: {
         term: 'Escape rate',
@@ -151,18 +151,20 @@ export const GLOSSARY = {
     escape_fix: {
         term: 'Bug fix',
         group: 'Escaped defects',
-        definition: 'An escape found by a later PR that closes a bug issue and changes the same files.'
+        definition:
+            'An escape found by a later PR that closes a bug issue and names the agent’s PR or its issue, or changes lines the agent’s PR added.'
     },
     escape_repair: {
         term: 'Repair',
         group: 'Escaped defects',
         definition:
-            'An escape found by a repair agent’s PR that changes the same files after the merge.'
+            'An escape found by a repair agent’s PR that, after the merge, names the agent’s PR or its issue, or changes lines it added.'
     },
     escape_security: {
         term: 'Security fix',
         group: 'Escaped defects',
-        definition: 'An escape found by a CodeQL security-fix PR that changes the same files.'
+        definition:
+            'An escape found by a CodeQL security-fix PR that names the agent’s PR or its issue, or changes lines it added.'
     },
     escape_revert: {
         term: 'Revert',

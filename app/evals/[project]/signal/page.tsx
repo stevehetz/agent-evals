@@ -9,7 +9,7 @@ import { Term } from '@/components/term';
 import { GLOSSARY, type TermKey } from '@/lib/glossary';
 import { all_runs, project as get_project, work_items, type WorkItem } from '@/lib/data';
 import { activity_window, quiet_note } from '@/lib/stats.mjs';
-import { escape_rate } from '@/lib/escapes.mjs';
+import { escape_rate, REDECIDE_PER_RUN } from '@/lib/escapes.mjs';
 import { day_label, percent, project_path, repo_url, short_duration, when } from '@/lib/format';
 import { GAPS, time_to_signal } from '@/lib/time-to-signal.mjs';
 
@@ -318,6 +318,18 @@ function Kind({ kind }: { kind: string | null }) {
     return key in GLOSSARY ? <Term id={key as TermKey}>{label}</Term> : label;
 }
 
+/** Why a fix counted (#167): it named the PR, or the PR's lines it rewrote (kept as text). */
+function Evidence({ note, stale }: { note: string | null; stale: boolean }) {
+    if (stale) return <span className="muted">a shared file (older rule)</span>;
+    if (!note) return '–';
+    if (note === 'named') return 'names the PR or its issue';
+    return (
+        <span>
+            rewrote <code>{note}</code>
+        </span>
+    );
+}
+
 /** The escape rate over time and the escapes with their evidence (#15, lib/escapes.mjs). */
 function Escapes({
     items,
@@ -347,11 +359,20 @@ function Escapes({
             </h2>
             <p className="card-note">
                 A merged agent PR escaped when, within 7 days of its merge, a bug fix, repair or
-                security PR changed one of its files (lockfiles, <code>docs/</code> and{' '}
-                <code>*.md</code> don&apos;t count), a PR reverted it, or its issue was reopened.
-                Decided once the 7 days have passed; the file overlap is a heuristic, so check the
-                evidence. Grouped by the {per} of the merge, UTC.
+                security PR named it or its issue, or removed or changed a line it added (matched
+                by content in the same file; lockfiles, <code>docs/</code>, <code>*.md</code>,
+                test files, smoke scripts and short or punctuation-only lines don&apos;t count),
+                a PR reverted it, or its issue was reopened. Sharing a file alone isn&apos;t
+                enough. Decided once the 7 days have passed; check the evidence. Grouped by the{' '}
+                {per} of the merge, UTC.
             </p>
+            {e.stale > 0 && (
+                <p className="card-note">
+                    {e.stale} of the {e.decided} decided were decided under the older rule (any
+                    shared file counted) and are being decided again, up to{' '}
+                    {REDECIDE_PER_RUN} an hour per project; until then the rate mixes both.
+                </p>
+            )}
             <div className="tiles">
                 <Tile
                     label={<Term id="escape_rate" />}
@@ -401,7 +422,8 @@ function Escapes({
                                         <th>Merged</th>
                                         <th>Kind</th>
                                         <th>Fixed by</th>
-                                        <th>Shared files</th>
+                                        <th>Files</th>
+                                        <th>Evidence</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -439,6 +461,9 @@ function Escapes({
                                                           </span>
                                                       ))
                                                     : '–'}
+                                            </td>
+                                            <td>
+                                                <Evidence note={x.note} stale={x.stale} />
                                             </td>
                                         </tr>
                                     ))}

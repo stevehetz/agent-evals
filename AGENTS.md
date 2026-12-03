@@ -28,19 +28,30 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   (`lib/signal.mjs`: the `agent` label on the issue, `review-ok`/`review-changes`) are InvokeDB's
   conventions; another repo's may need options there.
 - **Escaped defects** (#15, `lib/escapes.mjs`, the one place for the rules): a merged agent PR
-  escaped if, within 7 days of its merge, a follow-up PR merged that shares a file with it
-  (lockfiles, `docs/` and `*.md` don't count) and closes a `bug` issue (`fix`), is a repair PR
-  (`claude/fix-*`, or a PR a `repair` run opened, i.e. the run started before it; a repair of
-  a PR's own CI before its merge doesn't count: `repair`) or a `security/codeql-*` PR
-  (`security`); or a `Revert "…"` PR naming it merged (`revert`); or its issue was reopened
-  (`reopened`). Dependabot and `deps/*` PRs never count, nor follow-ups to a PR that changed
-  only uncounted files. `work_items.escaped` is null until the 7 days have passed, then 1 (with
-  `escaped_by`, `escape_kind`, `escape_files`, the earliest escape) or 0, and never changes.
+  escaped if, within 7 days of its merge, a follow-up PR merged that closes a `bug` issue
+  (`fix`), is a repair PR (`claude/fix-*`, or a PR a `repair` run opened, i.e. the run started
+  before it; a repair of a PR's own CI before its merge doesn't count: `repair`) or a
+  `security/codeql-*` PR (`security`), and (#167, rule `v2`) either **names** it (`names_pr`:
+  `#<pr>`, `<repo>#<pr>` or its URL, or the same for its issue, in the follow-up's title, body
+  or a closing issue's body) or **rewrites its lines** (`rewritten_lines`: a line the follow-up
+  removes or changes is one the PR added, from both PRs' `patch` in `GET /pulls/{n}/files`,
+  matched trimmed in the same file or its old name; blank, punctuation-only and under-8-character
+  lines, lockfiles, `docs/`, `*.md`, test files and `scripts/*smoke*` don't count, and a file
+  without a patch matches nothing). A shared file alone no longer counts. Or a `Revert "…"` PR
+  naming it merged (`revert`); or its issue was reopened (`reopened`). Dependabot and `deps/*`
+  PRs never count, nor follow-ups to a PR that changed only uncounted files.
+  `work_items.escaped` is null until the 7 days have passed, then 1 (with `escaped_by`,
+  `escape_kind`, `escape_files`, `escape_note`: `named` or the matched lines, cut to 200
+  characters; the earliest escape) or 0, with `escape_rule` (`ESCAPE_RULE`). **Change the rule
+  → bump `ESCAPE_RULE`**: the collector decides rows of another rule (or none) again
+  (`stale_decisions`, newest merge first, `REDECIDE_PER_RUN` a project and run), writing every
+  field (`redecided_fields`: '' and `escaped_by` 0 clear the old evidence), and the Time to
+  signal page says how many are still to redo. Otherwise a decision never changes.
   The collector asks InvokeDB which rows are still undecided (its `empty` filter on `escaped`,
   `undecided_prs`, #137) rather than trusting how an empty number cell reads back, and writes a
   decided escape over them (`work_item_changes`); its log says how many it decided.
-  Limits: the file overlap is a heuristic (an unrelated bug in a busy file counts, a fix in
-  another file doesn't), and it only sees what the repo records (labels, branch names, titles).
+  Limits: content matching is a heuristic (a common line can match, a fix elsewhere doesn't),
+  and it only sees what the repo records (labels, branch names, titles, bodies, patches).
 - **LLM judges** (#5, `lib/judges.mjs`, the one place for the rubrics): three judges score each
   finished (merged or closed) agent PR: **scope** (stayed inside its issue: in scope 1, minor
   extras 0.5, out of scope 0, fails only on out of scope), **done_when** (each "Done when" item
