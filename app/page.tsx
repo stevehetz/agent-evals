@@ -10,7 +10,6 @@ import {
     finished_at,
     label_badges,
     labels_of,
-    order_needs_you,
     owner_pr_state,
     pr_of,
     relative_time,
@@ -183,24 +182,21 @@ async function boards_view(read: BoardsRead, query: Awaited<Props['searchParams'
     }
     const rows = read.rows;
     const wanted = Number(one(query.board));
-    const all = work_view(rows);
-    const now = all.now;
-    const board = all.all_boards.some(b => b.board === wanted) ? wanted : null;
-    const view = board === null ? all : work_view(rows, { now, board });
-    const groups = work_groups(view, { done_page: one(query.done) }) as Group[];
-    const summaries = board_summaries(all);
     // The live runs and open PRs come from the same copy (#81): no GitHub call on a load
     const live = read.live;
+    // Needs you (#65): a PR waiting on the owner shows where it stands instead of its stage,
+    // ready to merge first (by its live CI and mergeable state, #175)
+    const owner_of = owner_states(live);
+    const all = work_view(rows, { owner_state: owner_of });
+    const now = all.now;
+    const board = all.all_boards.some(b => b.board === wanted) ? wanted : null;
+    const view = board === null ? all : work_view(rows, { now, board, owner_state: owner_of });
+    const groups = work_groups(view, { done_page: one(query.done) }) as Group[];
+    const summaries = board_summaries(all);
     // (#39) The signed-in owner can toggle `agent` on open issues; nobody else sees a toggle
     const can_write = (await session()) !== null;
     const stage_of = stages(rows, live);
-    // Needs you (#65): a PR waiting on the owner shows where it stands instead of its stage,
-    // ready to merge first
-    const owner_of = owner_states(live);
     const needs_stage_of: StageOf = item => owner_of(item) ?? stage_of(item);
-    for (const g of groups) {
-        if (g.key === 'needs_you') g.rows = order_needs_you(g.rows, owner_of);
-    }
 
     if (!all.all_boards.length) {
         return (
@@ -329,15 +325,17 @@ function stages(rows: BoardItem[], live: LivePipeline): StageOf {
 }
 
 /**
- * Where each PR waiting on the owner stands (#65): Ready to merge, In review, Changes requested
- * or Checks failing, from its live labels and CI (else its row's labels); null for other rows.
+ * Where each PR waiting on the owner stands (#65): Ready to merge, In review, Changes requested,
+ * Checks failing or Conflicts (#175), from its live labels, CI and mergeable state (else its
+ * row's labels); null for other rows.
  */
 function owner_states(live: LivePipeline): StageOf {
     return item => {
         const fresh = item.repo && item.number ? live.prs[item.repo]?.[item.number] : undefined;
         const state = owner_pr_state(item, {
             labels: fresh?.labels ?? null,
-            ci: fresh?.ci ?? null
+            ci: fresh?.ci ?? null,
+            mergeable: fresh?.mergeable ?? null
         });
         return state ? { ...state, detail: null, run: null } : null;
     };

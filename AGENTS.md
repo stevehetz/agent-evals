@@ -174,9 +174,13 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   Needs you: open items labelled `needs-owner`, `agent-stuck` or `you`, and open PRs labelled
   `hold` (#65); Backlog outranks `you` (#160: a Backlog issue labelled only `you` stays in
   Backlog). Each PR there labelled `needs-owner` or `hold` shows, in place of its stage,
-  where it stands (`owner_pr_state`, from its live labels and CI): CI failed → Checks failing,
+  where it stands (`owner_pr_state`, from its live labels, CI and mergeable state): CI failed →
+  Checks failing, conflicts with its base → Conflicts (#175: GitHub's `mergeable`, which the
+  live copy reads per open PR labelled `hold` or `needs-owner` into `live_pipeline.mergeable`;
+  unknown, while GitHub computes it or without the copy, changes nothing),
   `review-changes` → Changes requested, `review-ok` with CI passed (or unknown) → Ready to
-  merge, else In review; Ready to merge sorts first. Such a PR, on no board, takes its repo's
+  merge, else In review; Ready to merge sorts first (`work_view`'s `owner_state`, the live
+  one in Work and `npm run status`). Such a PR, on no board, takes its repo's
   home board (#143, `home_boards`: the board with most of the repo's items) for its Project
   name and board filter; a repo on no board shows its short name, under All only. The page (#36) is one
   table grouped Needs you / In Progress / Todo / Backlog / Done (an item in Needs you isn't repeated;

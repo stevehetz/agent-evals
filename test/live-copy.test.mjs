@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { diff_live, LIVE_MAX_AGE_MS, live_from_rows, live_rows, META_KEY, NO_LIVE } from '../lib/live-copy.mjs';
+import {
+    diff_live,
+    fetch_live,
+    LIVE_MAX_AGE_MS,
+    live_from_rows,
+    live_rows,
+    mergeable_of,
+    META_KEY,
+    NO_LIVE
+} from '../lib/live-copy.mjs';
 import { elapsed } from '../lib/pipeline-stage.mjs';
 
 const NOW = Date.parse('2026-11-29T10:10:00Z');
@@ -20,8 +29,10 @@ const live = {
         { repo: 'o/b', id: 2, agent: 'review', status: 'queued', started_at: null, url: '', pr: 3, issue: null }
     ],
     prs: {
-        'o/a': { 4: { number: 4, head: '4-x', labels: ['agent-pr', 'hold'], ci: 'pending' } },
-        'o/b': { 3: { number: 3, head: '3-y', labels: [], ci: null } }
+        'o/a': {
+            4: { number: 4, head: '4-x', labels: ['agent-pr', 'hold'], ci: 'pending', mergeable: 'conflicting' }
+        },
+        'o/b': { 3: { number: 3, head: '3-y', labels: [], ci: null, mergeable: null } }
     },
     failed: ['o/c']
 };
@@ -78,4 +89,40 @@ test('diff_live: inserts the new, updates only changed fields, removes the gone 
     // Nothing changed: nothing to write
     const same = diff_live(fresh.map((r, i) => ({ _id: String(i), ...r })), fresh);
     assert.deepEqual(same, { insert: [], update: [], remove: [] });
+});
+
+test('fetch_live: reads whether each PR waiting on the owner merges cleanly (#175)', async () => {
+    const asked = [];
+    const pulls = [
+        { number: 1, head: { ref: '1-a' }, labels: [{ name: 'hold' }, { name: 'review-ok' }] },
+        { number: 2, head: { ref: '2-b' }, labels: [{ name: 'needs-owner' }] },
+        { number: 3, head: { ref: '3-c' }, labels: [{ name: 'hold' }] },
+        { number: 4, head: { ref: '4-d' }, labels: [{ name: 'hold' }] },
+        { number: 5, head: { ref: '5-e' }, labels: [{ name: 'agent-pr' }] }
+    ];
+    const full = { 1: { mergeable: false }, 2: { mergeable: true }, 3: { mergeable: null } };
+    const gh = {
+        json: async path => {
+            asked.push(path);
+            if (path.includes('/actions/runs')) return { workflow_runs: [] };
+            if (path.endsWith('/pulls?state=open&per_page=100')) return pulls;
+            const n = Number(path.split('/').pop());
+            if (!full[n]) throw new Error('HTTP 500');
+            return full[n];
+        }
+    };
+    const got = await fetch_live(gh, ['o/a']);
+    assert.deepEqual(got.failed, []);
+    const m = Object.fromEntries(Object.values(got.prs['o/a']).map(p => [p.number, p.mergeable]));
+    // false → conflicting, true → clean; still computing, a failed read, and a PR not waiting
+    // on the owner (never asked) → unknown
+    assert.deepEqual(m, { 1: 'conflicting', 2: 'clean', 3: null, 4: null, 5: null });
+    assert.ok(!asked.includes('/repos/o/a/pulls/5'));
+});
+
+test('mergeable_of: GitHub\'s mergeable as stored', () => {
+    assert.equal(mergeable_of(true), 'clean');
+    assert.equal(mergeable_of(false), 'conflicting');
+    assert.equal(mergeable_of(null), null);
+    assert.equal(mergeable_of(undefined), null);
 });

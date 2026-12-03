@@ -218,6 +218,8 @@ export interface LivePr {
     head: string;
     labels: string[];
     ci: 'success' | 'failure' | 'pending' | null;
+    /** Whether a PR waiting on the owner merges cleanly (#175); null when unknown. */
+    mergeable?: 'clean' | 'conflicting' | null;
 }
 
 /** The copy of the live pipeline (#81, lib/live-copy.mjs); `enabled` false without one. */

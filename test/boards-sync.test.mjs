@@ -270,7 +270,14 @@ test('refresh_boards: copies the live runs and open PRs of the boards\' repos (#
             issue: 5
         }
     ]);
-    assert.deepEqual(live.prs[REPO][7], { number: 7, head: '5-thing', labels: ['agent-pr', 'review-ok'], ci: 'failure' });
+    // not waiting on the owner, so its mergeable state isn't read (#175)
+    assert.deepEqual(live.prs[REPO][7], {
+        number: 7,
+        head: '5-thing',
+        labels: ['agent-pr', 'review-ok'],
+        ci: 'failure',
+        mergeable: null
+    });
 
     // The run finished and CI passed: the run's row goes, the PR's CI is updated, nothing else
     db.writes.length = 0;
