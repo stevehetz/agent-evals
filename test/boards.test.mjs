@@ -242,6 +242,24 @@ test('owner_pr_state: Checks failing when CI failed, whatever the review said', 
     assert.equal(key_of(owner_pr('needs-owner, review-changes'), { ci: 'failure' }), 'failing');
 });
 
+test('owner_pr_state: Conflicts when the PR doesn\'t merge cleanly, not Ready to merge (#175)', () => {
+    const s = owner_pr_state(owner_pr('hold, review-ok'), { ci: 'success', mergeable: 'conflicting' });
+    assert.deepEqual(s, { key: 'conflicts', label: 'Conflicts', tone: 'critical' });
+    assert.equal(key_of(owner_pr('needs-owner, review-changes'), { mergeable: 'conflicting' }), 'conflicts');
+    assert.equal(key_of(owner_pr('hold'), { ci: 'pending', mergeable: 'conflicting' }), 'conflicts');
+    // failing checks still say so first
+    assert.equal(key_of(owner_pr('hold, review-ok'), { ci: 'failure', mergeable: 'conflicting' }), 'failing');
+});
+
+test('owner_pr_state: a clean PR, or one whose mergeable state is unknown, is as before (#175)', () => {
+    assert.equal(key_of(owner_pr('hold, review-ok'), { ci: 'success', mergeable: 'clean' }), 'ready');
+    // GitHub still computing it, or no live data
+    assert.equal(key_of(owner_pr('hold, review-ok'), { ci: 'success', mergeable: null }), 'ready');
+    assert.equal(key_of(owner_pr('hold, review-ok')), 'ready');
+    assert.equal(key_of(owner_pr('hold'), { mergeable: null }), 'in_review');
+    assert.equal(key_of(owner_pr('hold, review-changes'), { mergeable: 'clean' }), 'changes');
+});
+
 test('owner_pr_state: the live labels win over the row; other rows have none', () => {
     assert.equal(key_of(owner_pr('hold'), { labels: ['hold', 'review-ok'], ci: 'success' }), 'ready');
     // hold taken off since the collect: no longer waiting on the owner
@@ -270,6 +288,15 @@ test('order_needs_you: Ready to merge first, the rest in their order', () => {
         'review',
         'ready1',
         'changes'
+    ]);
+    // a conflicting one isn't ready to merge either (#175)
+    const conflicts = r => owner_pr_state(r, { mergeable: r.item_id === 'ready2' ? 'conflicting' : null });
+    assert.deepEqual(order_needs_you(rows, conflicts).map(r => r.item_id), [
+        'ready1',
+        'issue',
+        'review',
+        'changes',
+        'ready2'
     ]);
 });
 

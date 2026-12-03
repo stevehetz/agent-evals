@@ -95,6 +95,28 @@ test('status_view groups as Work does and marks queued Todo items', () => {
     assert.deepEqual(one.boards.map(b => b.board), [2, 3]);
 });
 
+test('status_view: a held PR with conflicts says so and isn\'t first (#175)', () => {
+    const rows = [
+        item({ title: 'Ask me', labels: 'you', updated_at: '2026-11-29T11:00:00.000Z' }),
+        item({ kind: 'pr', title: 'Held PR', labels: 'hold, review-ok', updated_at: '2026-11-29T10:00:00.000Z' })
+    ];
+    const held = rows[1];
+    const live = {
+        prs: { [held.repo]: { [held.number]: { labels: ['hold', 'review-ok'], ci: 'success', mergeable: 'conflicting' } } }
+    };
+    const s = status_view(rows, { fetched_at: NOW }, { now: NOW, live });
+    assert.deepEqual(s.needs_you.map(i => [i.title, i.owner_pr_state]), [
+        ['Ask me', null],
+        ['Held PR', 'Conflicts']
+    ]);
+    // without the live copy (or with the state unknown), as before
+    const before = status_view(rows, { fetched_at: NOW }, { now: NOW });
+    assert.deepEqual(before.needs_you.map(i => [i.title, i.owner_pr_state]), [
+        ['Held PR', 'Ready to merge'],
+        ['Ask me', null]
+    ]);
+});
+
 test('status_view is stale past 10 min or without a copy', () => {
     assert.equal(status_view([], { fetched_at: NOW - STALE_MS - 1 }, { now: NOW }).stale, true);
     assert.equal(status_view([], null, { now: NOW }).stale, true);
