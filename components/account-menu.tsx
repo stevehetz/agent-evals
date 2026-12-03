@@ -1,8 +1,9 @@
 'use client';
 
 // The signed-in owner's menu in the header (#71): the login as a button that opens a small menu
-// holding Sign out (Admin is in the nav since #112). Closes on Escape, on a click outside it and
-// after choosing.
+// holding Sign out (Admin is in the nav since #112). Closes on Escape and on a click outside it.
+// Sign out leaves it open: closing it would unmount the form before the browser submits it, which
+// cancels the POST (#163); the 303 redirect reloads the page, which resets the menu.
 import { useEffect, useRef, useState } from 'react';
 
 export function AccountMenu({ login }: { login: string }) {
@@ -46,7 +47,7 @@ export function AccountMenu({ login }: { login: string }) {
             </button>
             {open && (
                 <div className="account-list" id="account-menu-list" role="menu">
-                    <form method="post" action="/auth/logout" onSubmit={() => setOpen(false)}>
+                    <form method="post" action="/auth/logout">
                         <button type="submit" role="menuitem" className="account-item" autoFocus>
                             Sign out
                         </button>
