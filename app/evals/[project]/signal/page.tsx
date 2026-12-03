@@ -7,7 +7,8 @@ import { GapChart, MEDIAN_COLOR, P90_COLOR, type GapPoint } from '@/components/g
 import { Outcome } from '@/components/outcome';
 import { Term } from '@/components/term';
 import { GLOSSARY, type TermKey } from '@/lib/glossary';
-import { project as get_project, work_items, type WorkItem } from '@/lib/data';
+import { all_runs, project as get_project, work_items, type WorkItem } from '@/lib/data';
+import { activity_window, quiet_note } from '@/lib/stats.mjs';
 import { escape_rate } from '@/lib/escapes.mjs';
 import { day_label, percent, project_path, repo_url, short_duration, when } from '@/lib/format';
 import { GAPS, time_to_signal } from '@/lib/time-to-signal.mjs';
@@ -60,8 +61,11 @@ async function Signal({ params, searchParams }: Props) {
         );
     }
 
-    const items = await work_items(p.project);
-    const t = time_to_signal(items, { days });
+    const [items, runs] = await Promise.all([work_items(p.project), all_runs(p.project)]);
+    // A quiet project shows the range up to its last run (#166)
+    const w = activity_window(runs, { days });
+    const note = quiet_note(w, days);
+    const t = time_to_signal(items, { days, now: w.end });
     const per = t.size === 'week' ? 'week' : 'day';
     const bucket_label = (start: string) =>
         t.size === 'week' ? `Week of ${day_label(start)}` : day_label(start);
@@ -86,6 +90,7 @@ async function Signal({ params, searchParams }: Props) {
                     after its deploy. Grouped by the {per} it was labelled, UTC.
                 </span>
             </div>
+            {note && <p className="live-note muted">{note}</p>}
 
             <div className="tiles">
                 <Tile
@@ -292,7 +297,7 @@ async function Signal({ params, searchParams }: Props) {
                 </>
             )}
 
-            <Escapes items={items} days={days} repo={repo} />
+            <Escapes items={items} days={days} end={w.end} now={w.now} repo={repo} />
         </>
     );
 }
@@ -314,8 +319,20 @@ function Kind({ kind }: { kind: string | null }) {
 }
 
 /** The escape rate over time and the escapes with their evidence (#15, lib/escapes.mjs). */
-function Escapes({ items, days, repo }: { items: WorkItem[]; days: number; repo: string }) {
-    const e = escape_rate(items, { days });
+function Escapes({
+    items,
+    days,
+    end,
+    now,
+    repo
+}: {
+    items: WorkItem[];
+    days: number;
+    end: number;
+    now: number;
+    repo: string;
+}) {
+    const e = escape_rate(items, { days, now, end });
     const per = e.size === 'week' ? 'week' : 'day';
     const bars: BarDay[] = e.buckets.map(b => ({
         day: b.start,

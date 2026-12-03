@@ -22,6 +22,7 @@ import {
     owner_pr_state,
     page_of,
     pr_of,
+    QUIET_DONE_SHOWN,
     relative_time,
     short_repo,
     work_groups,
@@ -311,6 +312,40 @@ test('work_view: an open item with Status Done counts from its last update', () 
     );
     assert.deepEqual(v.boards[0].columns.done.map(r => r.item_id), ['a']);
     assert.equal(v.boards[0].older_done, 1);
+});
+
+test('work_view: a quiet board shows its last done items, marked older (#166)', () => {
+    const quiet = Array.from({ length: 12 }, (_, i) =>
+        row({
+            item_id: `q${i}`,
+            number: 100 + i,
+            state: 'closed',
+            // Oct 1 .. Oct 12: all older than 14 days
+            closed_at: `2026-10-${String(i + 1).padStart(2, '0')}T00:00:00Z`
+        })
+    );
+    const busy = [
+        row({ item_id: 'r', board: 1, board_title: 'InvokeDB', state: 'closed', closed_at: '2026-11-28T00:00:00Z' }),
+        row({ item_id: 'o', board: 1, board_title: 'InvokeDB', state: 'closed', closed_at: '2026-10-01T00:00:00Z' })
+    ];
+    const v = work_view([...quiet, ...busy], { now: NOW });
+    const [invokedb, evals] = v.boards;
+    // The board with recent work is unchanged
+    assert.deepEqual(invokedb.columns.done.map(r => r.item_id), ['r']);
+    assert.equal(invokedb.columns.done[0].older, undefined);
+    assert.equal(invokedb.older_done, 1);
+    // The quiet one: its newest 10, newest first, each marked
+    assert.deepEqual(
+        evals.columns.done.map(r => r.item_id),
+        ['q11', 'q10', 'q9', 'q8', 'q7', 'q6', 'q5', 'q4', 'q3', 'q2']
+    );
+    assert.ok(evals.columns.done.every(r => r.older === true));
+    assert.equal(evals.older_done, 2);
+    assert.equal(QUIET_DONE_SHOWN, 10);
+    // And they reach the Done group
+    const done = work_groups(v).find(g => g.key === 'done');
+    assert.equal(done.count, 11);
+    assert.equal(done.rows[0].item_id, 'r');
 });
 
 test('work_view: one board, and Needs you once per issue, PRs without a board included', () => {

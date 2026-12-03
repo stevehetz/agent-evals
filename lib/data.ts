@@ -195,6 +195,8 @@ export interface BoardItem {
     pr_state: string | null;
     updated_at: string | null;
     closed_at: string | null;
+    /** Set by `work_view` on a quiet board's done items older than DONE_DAYS (#166) */
+    older?: boolean;
 }
 
 export interface LiveRun {

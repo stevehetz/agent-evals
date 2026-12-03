@@ -29,6 +29,12 @@ export const GLOSSARY = {
         group: 'Basics',
         definition: 'One job of an agent’s workflow in which Claude Code ran: one attempt at its task.'
     },
+    quiet: {
+        term: 'Quiet',
+        group: 'Basics',
+        definition:
+            'A project with no agent run in the range shown. Its pages then show the same range up to its last run, and say so, rather than nothing.'
+    },
     trace: {
         term: 'Trace',
         group: 'Basics',

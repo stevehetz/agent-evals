@@ -4,11 +4,10 @@ import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { Term } from '@/components/term';
 import { all_runs, projects } from '@/lib/data';
-import { parse_db_date } from '@/lib/dates.mjs';
 import { parse_sort, PROJECT_COLUMNS, sort_href, sort_projects } from '@/lib/evals-nav.mjs';
 import { money, percent, project_path, repo_url, when } from '@/lib/format';
 import { is_replay_project } from '@/lib/projects.mjs';
-import { overview } from '@/lib/stats.mjs';
+import { activity_window, overview } from '@/lib/stats.mjs';
 
 export const metadata: Metadata = { title: 'Evals · agent-console' };
 
@@ -22,7 +21,8 @@ interface Row {
     cost: number;
     success_rate: number | null;
     last_ms: number | null;
-    last: string | null;
+    /** No run in the last 30 days: its numbers are the 30 days up to its last run (#166) */
+    quiet: boolean;
 }
 
 function one(v: string | string[] | undefined): string | undefined {
@@ -36,7 +36,8 @@ export default function EvalsPage({ searchParams }: Props) {
             <h1>Evals</h1>
             <p className="page-note">
                 How each <Term id="project">project</Term>’s agents do: how much they run, what
-                they cost and how often they succeed, over the last 30 days. Pick one for its
+                they cost and how often they succeed, over the last 30 days (for a project marked{' '}
+                <Term id="quiet">quiet</Term>, with no run in them, the 30 days up to its last run). Pick one for its
                 runs, time to signal and judges, or see <Link href="/evals/replay">Replay</Link>{' '}
                 for how a change to the pipeline does on past issues. New to this?{' '}
                 <Link href="/about">About</Link> explains the terms.
@@ -59,15 +60,9 @@ async function Projects({ searchParams }: Pick<Props, 'searchParams'>) {
     const rows: Row[] = await Promise.all(
         list.map(async p => {
             const runs = await all_runs(p.project);
-            const o = overview(runs, { days: 30, order: p.agent_workflows });
-            const last = runs.reduce<string | null>(
-                (newest, r) =>
-                    !newest || parse_db_date(r.started_at) > parse_db_date(newest)
-                        ? r.started_at
-                        : newest,
-                null
-            );
-            const last_ms = last ? parse_db_date(last) : NaN;
+            // Each project's own window: a quiet one's ends at its last run (#166)
+            const w = activity_window(runs, { days: 30 });
+            const o = overview(runs, { days: 30, now: w.end, order: p.agent_workflows });
             return {
                 project: p.project,
                 name: p.name,
@@ -75,8 +70,8 @@ async function Projects({ searchParams }: Pick<Props, 'searchParams'>) {
                 runs: o.totals.runs,
                 cost: o.totals.cost,
                 success_rate: o.totals.success_rate,
-                last_ms: Number.isFinite(last_ms) ? last_ms : null,
-                last
+                last_ms: w.last,
+                quiet: w.moved
             };
         })
     );
@@ -118,6 +113,11 @@ async function Projects({ searchParams }: Pick<Props, 'searchParams'>) {
                             <tr key={r.project}>
                                 <td>
                                     <Link href={project_path(r.project)}>{r.name}</Link>
+                                    {r.quiet && (
+                                        <span className="flag">
+                                            <Term id="quiet">quiet</Term>
+                                        </span>
+                                    )}
                                 </td>
                                 <td>
                                     <a href={repo_url(r.repo)} className="muted">
@@ -127,7 +127,7 @@ async function Projects({ searchParams }: Pick<Props, 'searchParams'>) {
                                 <td className="r num">{r.runs.toLocaleString('en-US')}</td>
                                 <td className="r num">{money(r.cost, 0)}</td>
                                 <td className="r num">{percent(r.success_rate)}</td>
-                                <td className="r num">{r.last ? `${when(r.last)} UTC` : '–'}</td>
+                                <td className="r num">{r.last_ms !== null ? `${when(new Date(r.last_ms).toISOString())} UTC` : '–'}</td>
                             </tr>
                         ))}
                     </tbody>

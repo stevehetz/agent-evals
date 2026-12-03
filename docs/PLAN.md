@@ -85,6 +85,11 @@ rubric doesn't mix with older scores. Rules in `lib/judges.mjs`; the page is
   Project menu on each switches project and keeps the tab. `/evals/replay` (#107) compares two
   replay labels (#86): per judge pass rate, checks, median cost, duration and turns, and per
   case both outcomes with what got worse.
+- **Quiet projects stay full** (#166, `activity_window` in `lib/stats.mjs`): a project with no
+  run in the chosen range (7, 30 or 90 days) shows the same range up to its last run, with a
+  note ("No agent runs since Dec 23; showing the 30 days before then."), on its overview and
+  time to signal; Evals' All uses each project's own window and marks it quiet. Work's Done
+  shows a quiet board's last 10 done items, marked older.
 - Readable without the jargon (#27): each project page opens with one line on what it answers,
   terms carry a tooltip with their definition, and `/about` (How to read this) explains the
   data and renders the glossary. Every definition lives in `lib/glossary.ts`.

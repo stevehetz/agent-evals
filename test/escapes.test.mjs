@@ -314,4 +314,15 @@ test('escape_rate: escaped / decided merged items, per day, and the escapes', ()
     assert.equal(old.pending, 1);
     assert.equal(old.waiting, 0);
     assert.equal(old.uncollected, 1);
+
+    // A quiet project's window (#166): the 7 days up to `end`, waiting still judged at `now`
+    const moved = escape_rate(items, {
+        days: 7,
+        now: Date.parse('2026-12-30T12:00:00Z'),
+        end: Date.parse('2026-11-21T00:00:00Z') - 1
+    });
+    assert.equal(moved.merged, 4);
+    assert.equal(moved.decided, 4);
+    assert.equal(moved.buckets.at(-1).start, '2026-11-20');
+    assert.equal(moved.waiting, 0);
 });

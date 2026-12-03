@@ -13,7 +13,7 @@ import {
     percent,
     project_path
 } from '@/lib/format';
-import { overview } from '@/lib/stats.mjs';
+import { activity_window, overview, quiet_note } from '@/lib/stats.mjs';
 
 const RANGES = [
     { days: 7, label: '7 days' },
@@ -45,7 +45,10 @@ async function Overview({ params, searchParams }: Props) {
     const query = await searchParams;
     const days = RANGES.some(r => String(r.days) === query.days) ? Number(query.days) : 30;
     const runs = await all_runs(p.project);
-    const o = overview(runs, { days, order: p.agent_workflows });
+    // A quiet project shows the range up to its last run (#166)
+    const w = activity_window(runs, { days });
+    const note = quiet_note(w, days);
+    const o = overview(runs, { days, now: w.end, order: p.agent_workflows });
     const color = (a: string) => agent_color(a, p.agent_workflows);
     const base = project_path(p.project);
 
@@ -74,6 +77,7 @@ async function Overview({ params, searchParams }: Props) {
                 </div>
                 <span className="sub-inline">Every GitHub Actions job that ran Claude. Days are UTC.</span>
             </div>
+            {note && <p className="live-note muted">{note}</p>}
 
             <div className="tiles">
                 <Tile
