@@ -1,15 +1,23 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { Term } from '@/components/term';
 import { eval_results, project as get_project, work_items } from '@/lib/data';
-import { eval_summary } from '@/lib/eval-stats.mjs';
+import {
+    OUTCOMES,
+    SORTS,
+    eval_summary,
+    judgments_query,
+    judgments_search,
+    judgments_view
+} from '@/lib/eval-stats.mjs';
 import { day_label, money, percent, project_path, repo_url } from '@/lib/format';
 import { JUDGE_MODEL } from '@/lib/judges.mjs';
 
 type Props = PageProps<'/evals/[project]/judges'>;
 
-export default function JudgesPage({ params }: Props) {
+export default function JudgesPage({ params, searchParams }: Props) {
     return (
         <>
             <p className="page-note">
@@ -17,7 +25,7 @@ export default function JudgesPage({ params }: Props) {
                 as scored by LLM judges.
             </p>
             <Suspense fallback={<p className="empty">Loading the judges’ results…</p>}>
-                <Judges params={params} />
+                <Judges params={params} searchParams={searchParams} />
             </Suspense>
         </>
     );
@@ -30,15 +38,33 @@ const VERDICT_WORD: Record<string, string> = {
     cannot_tell: 'can’t tell'
 };
 
-async function Judges({ params }: { params: Props['params'] }) {
+/** Each outcome's badge colour (#168): a status dot with its word. */
+const KIND_TONE: Record<string, string> = { failed: 'fail', partly: 'partly', passed: 'pass', none: '' };
+const KIND_WORD: Record<string, string> = {
+    failed: 'failed',
+    partly: 'partly met',
+    passed: 'passed',
+    none: 'not scored'
+};
+
+async function Judges({ params, searchParams }: Pick<Props, 'params' | 'searchParams'>) {
     await connection();
     const { project: slug } = await params;
     const p = await get_project(slug);
     if (!p) notFound();
     const repo = repo_url(p.repo);
-    const [results, items] = await Promise.all([eval_results(p.project), work_items(p.project)]);
+    const [results, items, query] = await Promise.all([
+        eval_results(p.project),
+        work_items(p.project),
+        searchParams
+    ]);
     const s = eval_summary(results, items);
     const judges = s.per_judge;
+    const q = judgments_query(query, judges);
+    const v = judgments_view(s.judgments, q, { judges });
+    const base = project_path(p.project, '/judges');
+    /** A view's URL; a change of filter starts at page 1, and the list stays in view. */
+    const href = (change: Partial<typeof q>) => `${base}${judgments_search({ ...q, page: 1, ...change })}#judgments`;
 
     return (
         <>
@@ -63,7 +89,20 @@ async function Judges({ params }: { params: Props['params'] }) {
                                 </div>
                                 <div className="tile-value num">{percent(j.pass_rate)}</div>
                                 <div className="tile-note">
-                                    <Term id="pass_rate">{`${j.passed} of ${j.decided} passed`}</Term>{' '}
+                                    <Link href={`${base}${judgments_search({ judge: j.judge })}#judgments`}>
+                                        {j.passed} of {j.decided}
+                                    </Link>{' '}
+                                    <Term id="pass_rate">passed</Term>
+                                    {j.failed ? (
+                                        <>
+                                            {' · '}
+                                            <Link
+                                                href={`${base}${judgments_search({ outcome: 'failed', judge: j.judge })}#judgments`}
+                                            >
+                                                {j.failed} failed
+                                            </Link>
+                                        </>
+                                    ) : null}{' '}
                                     · mean <Term id="score">score</Term>{' '}
                                     {j.mean_score === null ? '–' : j.mean_score.toFixed(2)}
                                     {j.partly ? ` · ${j.partly} of them partly met` : ''}
@@ -112,35 +151,115 @@ async function Judges({ params }: { params: Props['params'] }) {
                         </div>
                     </section>
 
-                    <section className="card">
-                        <h2>Failed judgments</h2>
+                    <section className="card" id="judgments">
+                        <h2>Judgments</h2>
                         <p className="card-note">
-                            PRs a judge failed outright: a “Done when” item not met, out of
-                            scope, or code quality below 3. The lowest scores first, with the
-                            judge’s reasoning. Open one for the details it found.
+                            Every PR each judge scored, with its reasoning; open one for the
+                            details it found. Failed is an outright failure (a “Done when” item
+                            not met, out of scope, or code quality below 3); partly met passed
+                            with a “Done when” item only partly met.
                         </p>
-                        {s.failed.length === 0 ? (
-                            <p className="empty">No PR failed a judge.</p>
+                        <div className="judgment-filters">
+                            <Filter
+                                label="Outcome"
+                                options={OUTCOMES.map(o => ({
+                                    key: o.key,
+                                    label: o.label,
+                                    count: v.counts.outcomes[o.key] ?? 0,
+                                    href: href({ outcome: o.key })
+                                }))}
+                                current={q.outcome}
+                            />
+                            <Filter
+                                label="Judge"
+                                options={[
+                                    { judge: 'all', label: 'All' },
+                                    ...judges
+                                ].map(j => ({
+                                    key: j.judge,
+                                    label: j.label,
+                                    count: v.counts.judges[j.judge] ?? 0,
+                                    href: href({ judge: j.judge })
+                                }))}
+                                current={q.judge}
+                            />
+                            <Filter
+                                label="Sort"
+                                options={SORTS.map(o => ({ key: o.key, label: o.label, href: href({ sort: o.key }) }))}
+                                current={q.sort}
+                            />
+                        </div>
+                        {v.total === 0 ? (
+                            <p className="empty">No judgment matches these filters.</p>
                         ) : (
-                            <Judgments list={s.failed} repo={repo} tone="fail" />
+                            <>
+                                <p className="muted judgments-count num">
+                                    Showing {v.page.start + 1}–{v.page.end} of {v.total}
+                                </p>
+                                <Judgments list={v.list} repo={repo} />
+                                {v.page.pages > 1 ? (
+                                    <Pager
+                                        page={v.page}
+                                        total={v.total}
+                                        href={n => `${base}${judgments_search({ ...q, page: n })}#judgments`}
+                                    />
+                                ) : null}
+                            </>
                         )}
                     </section>
-
-                    {s.partly.length ? (
-                        <details className="card judgments-group">
-                            <summary>
-                                <h2>Partly met ({s.partly.length})</h2>
-                            </summary>
-                            <p className="card-note">
-                                PRs that passed with a “Done when” item only partly met: not
-                                failures, but gaps worth a look. The lowest scores first.
-                            </p>
-                            <Judgments list={s.partly} repo={repo} tone="partly" />
-                        </details>
-                    ) : null}
                 </>
             )}
         </>
+    );
+}
+
+type Option = { key: string; label: string; href: string; count?: number };
+
+/** One filter (#168): its options as links, the current one marked, each with its count. */
+function Filter({ label, options, current }: { label: string; options: Option[]; current: string }) {
+    return (
+        <div className="judgment-filter">
+            <span className="muted">{label}</span>
+            <nav className="seg wrap" aria-label={label}>
+                {options.map(o => (
+                    <Link key={o.key} href={o.href} scroll={false} aria-current={o.key === current ? 'true' : undefined}>
+                        {o.label}
+                        {o.count === undefined ? null : <span className="muted num"> {o.count}</span>}
+                    </Link>
+                ))}
+            </nav>
+        </div>
+    );
+}
+
+/** The list's pages (#168): Newer and Older around "51–100 of 390". */
+function Pager({
+    page,
+    total,
+    href
+}: {
+    page: { page: number; pages: number; start: number; end: number };
+    total: number;
+    href: (n: number) => string;
+}) {
+    const link = (n: number, label: string, rel: 'prev' | 'next') => (
+        <Link href={href(n)} rel={rel} scroll={false} className="pager-link">
+            {label}
+        </Link>
+    );
+    const off = (label: string) => (
+        <span className="pager-link" aria-disabled="true">
+            {label}
+        </span>
+    );
+    return (
+        <nav className="pager" aria-label="Judgment pages">
+            {page.page > 1 ? link(page.page - 1, '‹ Previous', 'prev') : off('‹ Previous')}
+            <span className="pager-where muted num">
+                {page.start + 1}–{page.end} of {total}
+            </span>
+            {page.page < page.pages ? link(page.page + 1, 'Next ›', 'next') : off('Next ›')}
+        </nav>
     );
 }
 
@@ -149,13 +268,14 @@ type Judgment = {
     issue: number | null;
     judge: string;
     label: string;
+    kind: string;
     score: number | null;
     reasoning: string;
     details: Detail | null;
 };
 
-/** A list of judgments, each with its PR, issue, judge (badge in `tone`), score and reasoning. */
-function Judgments({ list, repo, tone }: { list: Judgment[]; repo: string; tone: 'fail' | 'partly' }) {
+/** A list of judgments, each with its PR, issue, judge (badge coloured by its outcome), score and reasoning. */
+function Judgments({ list, repo }: { list: Judgment[]; repo: string }) {
     return (
         <ul className="judgments">
             {list.map(f => (
@@ -168,7 +288,9 @@ function Judgments({ list, repo, tone }: { list: Judgment[]; repo: string; tone:
                                 for <a href={`${repo}/issues/${f.issue}`}>#{f.issue}</a>
                             </span>
                         ) : null}
-                        <span className={`badge ${tone}`}>{f.label}</span>
+                        <span className={`badge ${KIND_TONE[f.kind] ?? ''}`}>
+                            {f.label} <span className="muted">{KIND_WORD[f.kind] ?? f.kind}</span>
+                        </span>
                         <span className="muted num">
                             score {f.score === null ? '–' : f.score.toFixed(2)}
                         </span>

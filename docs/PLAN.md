@@ -67,7 +67,9 @@ reviewer they measure), on Claude Haiku 5.5 with structured outputs, about $0.00
   the diff. Since v2 (#162) it also gets the CI result on the PR's last commit and the review's
   verdict label (facts a diff can't show: an item about checks passing is decided from CI), and
   fails only on an item not met; a PR whose only gaps are partly-met items passes and the page
-  lists it under a collapsed "Partly met", apart from "Failed judgments".
+  marks it "Partly met", apart from the failures. The page's one "Judgments" list (#168) shows
+  every judgment, filtered from the URL by outcome (failed, partly met, passed) and judge,
+  newest or lowest score first, 50 a page.
 - **Code quality:** rated 1–5 by the repo's `AGENTS.md` and a careful review: tests for new
   pure logic, conventions, obvious bugs.
 

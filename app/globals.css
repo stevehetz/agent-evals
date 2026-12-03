@@ -751,23 +751,31 @@ h1.page-title {
 .badge.major::before {
     background: var(--critical);
 }
-.badge.met::before {
+.badge.met::before,
+.badge.pass::before {
     background: var(--good);
 }
 .badge.partly::before,
 .badge.minor::before {
     background: var(--warning);
 }
-/* (#162) Partly met judgments: a card that opens */
-.judgments-group summary {
-    cursor: pointer;
+/* (#168) The Judgments list's filters */
+.judgment-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin: 0 0 12px;
 }
-.judgments-group summary h2 {
-    display: inline;
-    margin: 0;
+.judgment-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    font-size: 13px;
 }
-.judgments-group[open] summary {
-    margin-bottom: 8px;
+.judgments-count {
+    margin: 0 0 4px;
+    font-size: 13px;
 }
 .judgments {
     list-style: none;
