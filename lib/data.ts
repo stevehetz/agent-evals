@@ -117,6 +117,9 @@ export interface WorkItem {
     escaped_by?: number | null;
     escape_kind?: string | null;
     escape_files?: string | null;
+    /** #167: why the fix counted (`named`, or the lines it rewrote), and the rule version */
+    escape_note?: string | null;
+    escape_rule?: string | null;
     /** A replayed case's PR (#106, project `replay`) */
     replay_label?: string | null;
     case_id?: string | null;

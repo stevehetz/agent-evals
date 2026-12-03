@@ -48,13 +48,17 @@ grew.
 ## Escaped defects (#15)
 
 The companion to time to signal: "passed" isn't "right". A merged agent PR **escaped** if,
-within 7 days of its merge, a bug-fix, repair or security PR changed one of its files
-(lockfiles, `docs/` and `*.md` don't count), a revert of it merged, or its issue was reopened.
+within 7 days of its merge, a bug-fix, repair or security PR named it or its issue, or removed
+or changed a line it added (#167: matched by content in the same file; lockfiles, `docs/`,
+`*.md`, test files, smoke scripts and short or punctuation-only lines don't count; sharing a
+file alone, rule v1, no longer does), a revert of it merged, or its issue was reopened.
 Rules in `lib/escapes.mjs`; `work_items` gets `escaped` (1/0, null until the 7 days have
-passed), `escaped_by`, `escape_kind` (`fix`, `repair`, `security`, `revert`, `reopened`) and
-`escape_files`. The Time to signal page shows the escape rate (escaped / decided merged items)
-per day or week of the merge, and each escape with the PR that fixed it and the shared files.
-The file overlap is a heuristic, so the evidence is shown for a person to judge.
+passed), `escaped_by`, `escape_kind` (`fix`, `repair`, `security`, `revert`, `reopened`),
+`escape_files`, `escape_note` (`named`, or the lines rewritten) and `escape_rule` (`v2`). The
+collector decides rows of an older rule again, `REDECIDE_PER_RUN` (10) per project and run.
+The Time to signal page shows the escape rate (escaped / decided merged items) per day or week
+of the merge, and each escape with the PR that fixed it, its files and the evidence, for a
+person to judge.
 
 ## LLM as a judge (#5, built)
 
