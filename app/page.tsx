@@ -5,7 +5,6 @@ import { Suspense, type ReactNode } from 'react';
 import { Term } from '@/components/term';
 import {
     DONE_DAYS,
-    QUIET_DONE_SHOWN,
     finished_at,
     label_badges,
     labels_of,
@@ -88,14 +87,8 @@ export default function WorkPage({ searchParams }: Props) {
         <>
             <h1>Work</h1>
             <p className="page-note">
-                Every <Term id="board">board</Term>’s items in one table, by status: what needs
-                you, In Progress, Todo (in board order), <Term id="backlog">Backlog</Term> and Done
-                (the last {DONE_DAYS} days, or a quiet board’s last {QUIET_DONE_SHOWN}, marked
-                older), with
-                each one’s <Term id="pipeline_stage">pipeline stage</Term> and the agent runs
-                going now. Copied from GitHub every minute, and every 15 s while you watch;
-                change things there (signed in, the owner can also toggle an open issue’s{' '}
-                <code>agent</code> label here).
+                Every <Term id="board">board</Term>’s issues and PRs by status, with each one’s{' '}
+                <Term id="pipeline_stage">pipeline stage</Term>. Updated from GitHub every minute.
             </p>
             <Suspense fallback={<p className="empty">Loading boards…</p>}>
                 <Work searchParams={searchParams} />
