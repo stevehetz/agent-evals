@@ -2,15 +2,18 @@
 
 // The Agent button and its floating panel on Work (#63): owner only (the page renders this only
 // for the signed-in owner). The panel opens docked bottom-right, drags by its title bar and
-// resizes from its corner; its place, size and whether it's open are remembered in this
-// browser. Closing only hides it, so the conversation is still there when it's opened again.
+// resizes from its corner; its place and size are remembered in this browser. Every page load
+// starts closed, and the first open shows a new conversation (#177; past ones are in
+// Conversations). Closing only hides it, so the conversation is still there when it's opened
+// again without a reload (moving between pages included).
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { AgentChat, type BridgeStatus } from '@/components/agent-chat';
 import { clamp_box, default_box, parse_box } from '@/lib/agent-panel.mjs';
 
 type Box = { x: number; y: number; w: number; h: number };
 const BOX_KEY = 'agent-panel-box';
-const OPEN_KEY = 'agent-panel-open';
+// Keys this browser no longer uses (#177): whether the panel was open, and which conversation
+const STALE_KEYS = ['agent-panel-open', 'agent-conversation'];
 
 /** The title bar's line under "Agent": where Claude runs, and whether the bridge answers. */
 const STATUS_WORDS: Record<BridgeStatus, string> = {
@@ -55,17 +58,16 @@ export function AgentPanel({ bridge }: { bridge: string }) {
             setStarted(true);
             setBox(b => viewport_box(b ?? parse_box(load(BOX_KEY))));
         }
-        save(OPEN_KEY, value ? '1' : '0');
     }, []);
 
-    // Reopen it if it was open when the page was left (after the first paint: the server
-    // can't know, so the first render is always closed)
+    // Clear what earlier versions remembered, so stale values don't hang around
     useEffect(() => {
-        const frame = requestAnimationFrame(() => {
-            if (load(OPEN_KEY) === '1') show(true);
-        });
-        return () => cancelAnimationFrame(frame);
-    }, [show]);
+        for (const key of STALE_KEYS) {
+            try {
+                window.localStorage.removeItem(key);
+            } catch {}
+        }
+    }, []);
 
     // Keep it on screen when the window changes size
     useEffect(() => {

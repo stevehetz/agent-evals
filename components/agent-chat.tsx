@@ -7,8 +7,9 @@
 // its own. Draft issues come back as cards, filed from there (#45, components/draft-batch.tsx).
 //
 // Conversations (#80) are kept by the bridge, beside the Claude sessions they resume (GET
-// /conversations, GET /conversations/<id>); this browser only remembers which one is open, so a
-// reload brings it back. A message sent while Claude works waits as pending and goes as the
+// /conversations, GET /conversations/<id>). Which one is open lives only in this component, so
+// after a reload the chat starts on a new conversation (#177); past ones are resumed from
+// Conversations or /resume. A message sent while Claude works waits as pending and goes as the
 // next turn (lib/agent-chat.mjs).
 //
 // The CLI feel (#84): Esc stops a turn, ↑ / ↓ in an empty box recall earlier messages (this
@@ -125,22 +126,6 @@ interface Listed {
     messages: number;
 }
 
-/** Which conversation is open, in this browser, so a reload brings it back. */
-const OPEN_KEY = 'agent-conversation';
-function load_open(): string | null {
-    try {
-        return window.localStorage.getItem(OPEN_KEY);
-    } catch {
-        return null;
-    }
-}
-function save_open(id: string | null) {
-    try {
-        if (id) window.localStorage.setItem(OPEN_KEY, id);
-        else window.localStorage.removeItem(OPEN_KEY);
-    } catch {}
-}
-
 /** The owner's earlier messages, newest first, for ↑ / ↓ across conversations (#84). */
 const HISTORY_KEY = 'agent-history';
 function load_history(): string[] {
@@ -189,7 +174,6 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
     const generation = useRef(0);
     const list = useRef<HTMLOListElement | null>(null);
     const box = useRef<HTMLTextAreaElement | null>(null);
-    const restored = useRef(false);
     // Which earlier message ↑ / ↓ put in the box (-1: none)
     const recalled = useRef(-1);
     // The slash command highlighted in the menu, and a line from the last command (or an unknown one)
@@ -264,7 +248,6 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
     const setConversation = useCallback((id: string | null) => {
         conversation.current = id;
         setConversationId(id);
-        save_open(id);
     }, []);
 
     // Shows a stored conversation (null: a new one), leaving whatever was showing: a turn still
@@ -293,23 +276,6 @@ export function AgentChat({ bridge, onStatus }: { bridge: string; onStatus?: (s:
         },
         [bridge]
     );
-
-    // After a reload, the conversation that was open comes back
-    useEffect(() => {
-        if (status !== 'online' || restored.current) return;
-        restored.current = true;
-        const id = load_open();
-        if (!id) return;
-        const mine = generation.current;
-        fetch_conversation(id)
-            .then(shown => {
-                // Not if the owner has started something meanwhile
-                if (generation.current !== mine || abort.current || conversation.current) return;
-                if (shown) show(id, shown);
-                else save_open(null);
-            })
-            .catch(() => {});
-    }, [status, fetch_conversation, show]);
 
     // Changes the last turn, Claude's reply, unless another conversation is showing by now
     const update = (mine: number, fn: (t: Turn) => Turn) => {
