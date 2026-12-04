@@ -4,7 +4,6 @@ import { connection } from 'next/server';
 import { Suspense, type ReactNode } from 'react';
 import { Term } from '@/components/term';
 import {
-    board_summaries,
     DONE_DAYS,
     QUIET_DONE_SHOWN,
     finished_at,
@@ -192,7 +191,6 @@ async function boards_view(read: BoardsRead, query: Awaited<Props['searchParams'
     const board = all.all_boards.some(b => b.board === wanted) ? wanted : null;
     const view = board === null ? all : work_view(rows, { now, board, owner_state: owner_of });
     const groups = work_groups(view, { done_page: one(query.done) }) as Group[];
-    const summaries = board_summaries(all);
     // (#39) The signed-in owner can toggle `agent` on open issues; nobody else sees a toggle
     const can_write = (await session()) !== null;
     const stage_of = stages(rows, live);
@@ -236,21 +234,6 @@ async function boards_view(read: BoardsRead, query: Awaited<Props['searchParams'
                 </p>
             )}
             <RunningNow runs={live.runs} rows={rows} now={now} />
-            <p className="work-summary">
-                <span className="muted">Todo · In Progress · Backlog · Done:</span>
-                {summaries.map(s => (
-                    <Link
-                        key={s.board}
-                        href={work_href(s.board)}
-                        aria-current={board === s.board ? 'true' : undefined}
-                    >
-                        {s.title}{' '}
-                        <span className="num">
-                            {s.todo} · {s.in_progress} · {s.backlog} · {s.done}
-                        </span>
-                    </Link>
-                ))}
-            </p>
 
             {groups.map(g => (
                 <WorkGroup

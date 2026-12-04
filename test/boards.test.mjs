@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
     board_item_row,
-    board_summaries,
     board_url,
     can_replace,
     column_of,
@@ -567,20 +566,6 @@ test('work_groups: Done pages through 10 at a time, newest first', () => {
     assert.equal(old.page.page, 1);
 });
 
-test("board_summaries: each board's Todo, In Progress, Backlog and Done", () => {
-    const rows = [
-        row({ item_id: 'a' }),
-        row({ item_id: 'b', status: 'In Progress' }),
-        row({ item_id: 'c', state: 'closed', closed_at: '2026-11-28T00:00:00Z' }),
-        row({ item_id: 'd', board: 1, board_title: 'InvokeDB' }),
-        row({ item_id: 'e', status: 'Backlog' }),
-        row({ item_id: 'f', status: 'Backlog' })
-    ];
-    assert.deepEqual(board_summaries(work_view(rows, { now: NOW })), [
-        { board: 1, title: 'InvokeDB', todo: 1, in_progress: 0, backlog: 0, done: 0 },
-        { board: 2, title: 'agent-console', todo: 1, in_progress: 1, backlog: 2, done: 1 }
-    ]);
-});
 test('diff_rows inserts new items, updates only changed fields and deletes removed ones', () => {
     const stored = [
         { _id: '1', ...row({ item_id: 'a', status: 'Todo' }) },

@@ -969,17 +969,6 @@ button.term:focus-visible {
     flex-wrap: wrap;
 }
 /* (#36) One table grouped by status, like GitHub's table view */
-.work-summary {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-    margin: -6px 0 16px;
-    font-size: 13px;
-}
-.work-summary a[aria-current='true'] {
-    color: var(--ink);
-    font-weight: 600;
-}
 .work-group summary {
     cursor: pointer;
 }

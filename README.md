@@ -23,7 +23,7 @@ a working showcase of the product it measures. (Called agent-evals until 2026-11
 
 ### Work: every board in one view
 
-![Work: Running now, the board counts, Needs you and In Progress](docs/screenshots/work.webp)
+![Work: Running now, Needs you and In Progress](docs/screenshots/work.webp)
 
 The home page. **Running now** lists the agent runs going this minute (here, the review of
 #91). Below it, every repo's project board in one table: **Needs you** first (PRs held for the
