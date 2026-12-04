@@ -288,8 +288,9 @@ projects (#11), time to signal (#4), escaped defects (#15) and the LLM judges (#
   conversation only works where its session is, its text stays on the tailnet, and no write
   key is needed): `GET /conversations`, `GET /conversations/<id>`, and `POST /plan` with a
   `conversation_id` continues one. The panel lists them (Conversations), opens and continues
-  any, and the browser remembers only which is open (`agent-conversation`), so a reload keeps
-  it. A message sent while Claude works is queued (pending, removable) and goes as the next
+  any. Which is open lives only in the page (#177): a reload starts the panel closed (only its
+  place and size, `agent-panel-box`, are remembered) and its first open on a new conversation;
+  moving between pages keeps both. A message sent while Claude works is queued (pending, removable) and goes as the next
   turn, all queued at once (`take_queued`); the box grows from 2 lines to 10
   (`composer_height`); both in `lib/agent-chat.mjs`. The CLI feel (#84), also there: Esc
   stops a turn; ↑ / ↓ in an empty box recall earlier messages (`history_entries`,
